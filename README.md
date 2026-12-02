@@ -7,7 +7,7 @@ Co-op for 1 to 4 players in Five Nights at Freddy's: Security Breach.
 
 > **Made with AI.** The code of SB COOP (mod, launcher and tests) is written by Claude, an AI made by Anthropic. SBCOOPDEV directs the project and tests every version in the game.
 
-*Last updated: 2 December 2026*
+*Last updated: 3 December 2026*
 
 ## Install
 
@@ -85,7 +85,17 @@ Version numbers started again at 0.0.1 for the first public release. The old tes
 | `mod/SBCOOP/` | the UE4SS Lua mod |
 | `tools/lua-harness/` | test bench of the mod with fake UE4SS functions, end-to-end tests |
 | `tools/` | icon and logo tools |
-| `docs/` | [how it works](docs/ARCHITECTURE.md), [building and testing](docs/BUILDING.md), [releasing](docs/RELEASING.md) |
+| `docs/` | [how it works](docs/ARCHITECTURE.md), [modding guide](docs/MODDING.md), [building and testing](docs/BUILDING.md), [releasing](docs/RELEASING.md) |
+| `AGENTS.md` | notes for AI coding assistants and the modders who use them |
+
+## Modding and contributing
+
+Help is welcome, from modders with or without an AI assistant.
+
+- Start with the [modding guide](docs/MODDING.md): what we know about the game (classes, functions, assets, streaming, AI), the rules of the project, and the open problems where help is wanted.
+- Using an AI assistant? Give it [AGENTS.md](AGENTS.md): it lists the hard rules (never guess a game name, Lua on the game thread only, keep the network compatible) and the commands to run the tests.
+- Build and test: [BUILDING.md](docs/BUILDING.md).
+- Questions and test sessions: [Discord](https://discord.gg/Pc4rgRvV3r). Bugs and ideas: [Issues](https://github.com/SBCOOPDEV/SBCOOP/issues). Changes: pull requests that say what you tested.
 
 ## Disclaimer
 
