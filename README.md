@@ -12,7 +12,7 @@ Co-op for 1 to 4 players in Five Nights at Freddy's: Security Breach.
 Every player runs their own full game. SB COOP only shares positions and game events between PCs, so each player keeps their own areas, collisions and jumpscares. The other players appear as puppets in your game.
 
 - One host and up to 3 friends. The host's game decides for everyone (animatronics, progress, deaths).
-- Steam version: supported. Epic Games version: planned, not tested yet.
+- Steam and Epic Games versions: supported.
 - Needs UE4SS 4.0.0.
 - No online service: the host opens a UDP port, or everyone uses a gaming VPN (Radmin VPN, ZeroTier, Tailscale).
 - Games are protected by a password.
