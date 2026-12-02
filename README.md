@@ -5,6 +5,8 @@ Co-op for 1 to 4 players in Five Nights at Freddy's: Security Breach.
 > **Early test version (0.0.1). You can see the other players, nothing else is shared yet.**
 > Follow the progress and join test sessions on Discord: https://discord.gg/Pc4rgRvV3r
 
+> **Open source, modders welcome.** All the code is here under GPL-3.0. To help, start with the [modding guide](docs/MODDING.md): every game name we checked, the rules of the project and the open problems. Working with an AI assistant? Give it [AGENTS.md](AGENTS.md).
+
 > **Made with AI.** The code of SB COOP (mod, launcher and tests) is written by Claude, an AI made by Anthropic. SBCOOPDEV directs the project and tests every version in the game.
 
 *Last updated: 3 December 2026*
@@ -42,6 +44,9 @@ Every player runs their own full game. SB COOP only shares positions and game ev
   - One window: Play button, mod and UE4SS install with backups, signed updates from this page, multiplayer panel with player names and pings, guide, port test, log export.
   - Network relay built in: password check, 1 host and up to 3 friends, automatic reconnection.
   - Solo test: up to 3 ghost players replay your moves, so you can test without friends.
+- **Open source**
+  - Code, tests and docs public on GitHub since 3 December 2026.
+  - Modding guide with every verified game name, and notes for AI assistants.
 
 ### In progress: multiplayer foundations (step 2)
 
