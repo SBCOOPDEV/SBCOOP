@@ -1,0 +1,41 @@
+# Functions traced by F7 (one per line, full path).
+# Game functions taken from the object dump of 29/11.
+# Lines that start with # are ignored.
+
+# --- World state (progress) ---
+/Script/fnaf9.WorldStateSystem:AddActivated
+/Script/fnaf9.WorldStateSystem:SetCanCallFreddy
+/Script/fnaf9.WorldStateSystem:SetCanEnterExitFreddy
+/Script/fnaf9.WorldStateSystem:SetPlayerInFreddy
+/Script/fnaf9.WorldStateSystem:SetFreddySick
+/Script/fnaf9.WorldStateSystem:SetWorldState
+/Script/fnaf9.WorldStateSystem:AddDeath
+
+# --- Missions ---
+/Script/fnaf9.FNAFMissionSystem:AddActiveMission
+/Script/fnaf9.FNAFMissionSystem:CompleteMissionTask
+/Script/fnaf9.FNAFMissionSystem:CompleteMission
+/Script/fnaf9.FNAFMissionSystem:SetMissionInfoState
+
+# --- Saves and checkpoints ---
+/Script/fnaf9.FNAFSaveGameSystem:SaveCheckpoint
+/Script/fnaf9.FNAFSaveGameSystem:LoadCheckpoint
+/Script/fnaf9.FNAFSaveGameSystem:AutoSave
+/Script/fnaf9.FNAFSaveGameSystem:SaveCurrentGame
+
+# --- AI ---
+/Script/fnaf9.AIManagementSystem:AISpottedPlayer
+/Script/fnaf9.AIManagementSystem:AILostSightOfPlayer
+
+# --- Player, Freddy, jumpscare ---
+/Game/Blueprints/Player/Gregory.Gregory_C:CallFreddy
+/Game/Blueprints/Player/Gregory.Gregory_C:LethalJumpscare
+/Game/Blueprints/Player/Gregory.Gregory_C:SpawnJumpscarePawn
+/Game/Blueprints/Player/Freddy.Freddy_C:PlayerEnteringExitingFreddy
+/Game/Blueprints/AI/Seeker/AISeeker.AISeeker_C:Jumpscare
+/Game/Blueprints/Player/MainGamePC.MainGamePC_C:OnPlayerKilled
+/Game/Blueprints/Player/MainGamePC.MainGamePC_C:OnRetry
+
+# --- Engine ---
+/Script/Engine.Controller:Possess
+/Script/MovieScene.MovieSceneSequencePlayer:Play

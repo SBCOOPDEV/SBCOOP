@@ -2,20 +2,29 @@
 
 Co-op for 1 to 4 players in Five Nights at Freddy's: Security Breach.
 
-> **Work in progress. Not ready to play yet.**
+> **Early test version (0.0.1). You can see the other players, nothing else is shared yet.**
 > Follow the progress and join test sessions on Discord: https://discord.gg/Pc4rgRvV3r
 
-> **Made with AI.** The code of SB COOP (mod, relay, launcher and tests) is written by Claude, an AI made by Anthropic. SBCOOPDEV directs the project and tests every version in the game.
+> **Made with AI.** The code of SB COOP (mod, launcher and tests) is written by Claude, an AI made by Anthropic. SBCOOPDEV directs the project and tests every version in the game.
 
 *Last updated: 2 December 2026*
+
+## Install
+
+1. Download `sbcoop-launcher.exe` from the [latest release](https://github.com/SBCOOPDEV/SBCOOP/releases/latest).
+2. Start it. It finds the game (Steam or Epic Games) by itself.
+3. In **Install & updates**, install UE4SS 4.0.0, then the SB COOP mod.
+4. Click **Play**. To play together, one player hosts in **Multiplayer**, the others join with the host's IP and the password.
+
+Needs Windows 10 or 11 and the Microsoft Edge WebView2 Runtime (already on most PCs; the launcher gives the download link if it is missing).
 
 ## How it works
 
 Every player runs their own full game. SB COOP only shares positions and game events between PCs, so each player keeps their own areas, collisions and jumpscares. The other players appear as puppets in your game.
 
-- One host and up to 3 friends. The host's game decides for everyone (animatronics, progress, deaths).
+- One host and up to 3 friends. The host's game will decide for everyone (animatronics, progress, deaths).
 - Steam and Epic Games versions: supported.
-- Needs UE4SS 4.0.0.
+- Needs UE4SS 4.0.0 (the launcher installs it).
 - No online service: the host opens a UDP port, or everyone uses a gaming VPN (Radmin VPN, ZeroTier, Tailscale).
 - Games are protected by a password.
 
@@ -29,18 +38,18 @@ Every player runs their own full game. SB COOP only shares positions and game ev
   - An animatronic can be stopped and moved by the mod.
   - The real jumpscare of the game can be triggered for a player.
   - The area around a distant player stays loaded, so puppets don't fall through the floor.
-- **Network relay**
-  - Password check, 1 host and up to 3 friends, automatic reconnection.
-  - Small window to host, join or test alone.
+- **Launcher**
+  - One window: Play button, mod and UE4SS install with backups, signed updates from this page, multiplayer panel with player names and pings, guide, port test, log export.
+  - Network relay built in: password check, 1 host and up to 3 friends, automatic reconnection.
   - Solo test: up to 3 ghost players replay your moves, so you can test without friends.
 
 ### In progress: multiplayer foundations (step 2)
 
-- [x] Up to 4 players, each with their own Gregory and Freddy puppets (mod 0.8.0, tested outside the game)
+- [x] Up to 4 players, each with their own Gregory and Freddy puppets (tested outside the game)
 - [x] Puppets appear and disappear by themselves when players join or leave
-- [ ] First test with two real PCs (mod 0.7.0)
-- [ ] In-game test of mod 0.8.0
-- [x] Windows launcher 0.4.0 written: play button, mod and UE4SS install with backups, signed updates, multiplayer panel with player names and pings, guide, port test, log export (tested outside Windows, first Windows test coming)
+- [x] First public release (0.0.1)
+- [ ] In-game test with 4 players
+- [ ] First test of the launcher on many Windows PCs
 - [ ] Version check when a player joins
 - [ ] Port opening guide with pictures
 - [ ] Colour and name for each player
@@ -63,12 +72,20 @@ Every player runs their own full game. SB COOP only shares positions and game ev
 
 | Part | Version | State |
 |---|---|---|
-| Mod | 0.8.0 | Tested outside the game, in-game test coming |
-| Mod | 0.7.0 | Tested in the game (two copies of the game on one PC) |
-| Relay | 0.3.0 | Window, solo test with ghost players |
-| Launcher | 0.4.0 | Written and tested outside Windows, first Windows test coming |
+| Launcher | 0.0.1 | First public release. Tested outside Windows; Windows tests start with this release. |
+| Mod | 0.0.1 | Puppets for up to 4 players. Tested outside the game; the 2-player version was tested in the game. |
 
-Downloads will be on the Releases page once a version is ready for testers.
+Version numbers started again at 0.0.1 for the first public release. The old test versions (mod 0.1 to 0.8, relay 0.1 to 0.3, launcher 0.4) were never published.
+
+## Repository
+
+| Folder | Content |
+|---|---|
+| `launcher/` | the Windows launcher (Go + WebView2) and its network relay |
+| `mod/SBCOOP/` | the UE4SS Lua mod |
+| `tools/lua-harness/` | test bench of the mod with fake UE4SS functions, end-to-end tests |
+| `tools/` | icon and logo tools |
+| `docs/` | [how it works](docs/ARCHITECTURE.md), [building and testing](docs/BUILDING.md), [releasing](docs/RELEASING.md) |
 
 ## Disclaimer
 
@@ -77,3 +94,5 @@ SB COOP is a fan-made mod. It is not affiliated with or endorsed by Steel Wool S
 ## License
 
 GNU General Public License v3.0. You can use and change the code, but you must keep the authors' credits, and anything you share that is based on it must stay open source under the same license.
+
+The launcher also uses: go-webview2 (MIT), go-winloader (ISC), golang.org/x/sys (BSD 3-Clause), the Go standard library (BSD 3-Clause), and the Exo 2 and JetBrains Mono fonts (SIL Open Font License 1.1). UE4SS 4.0.0 (MIT) is attached to the releases as its original zip; it is not built into the launcher.

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'">
+<title>SB COOP</title>
+<link rel="icon" href="img/app-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Main">
+    <div class="brand"><img src="img/logo-sbcoop.svg" alt="SB COOP"></div>
+    <ul class="nav">
+      <li><button data-screen="home"><img src="img/icons/home.png" alt="">Home</button></li>
+      <li><button data-screen="multiplayer"><img src="img/icons/players.png" alt="">Multiplayer</button></li>
+      <li><button data-screen="guide"><img src="img/icons/checklist.png" alt="">How to play</button></li>
+      <li><button data-screen="install"><img src="img/icons/download.png" alt="">Install &amp; updates<span class="badge" id="navUpdateBadge" hidden>1</span></button></li>
+      <li><button data-screen="tools"><img src="img/icons/report.png" alt="">Tools</button></li>
+      <li><button data-screen="settings"><img src="img/icons/settings.png" alt="">Settings</button></li>
+      <li><button data-screen="about"><img src="img/icons/info.png" alt="">About</button></li>
+    </ul>
+    <div class="rail-foot">
+      <button class="discord-btn" data-link="discord"><img src="img/icons/chat.png" alt=""><span>Join our Discord<small>Help, news and test sessions</small></span></button>
+      <div class="session-pill" id="railSession"><span class="dot"></span><span class="txt">No session</span></div>
+      <div class="ver"><span id="railVersion">Launcher</span><br>Made with AI</div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <!-- HOME -->
+    <section class="screen" id="screen-home" aria-labelledby="h-home">
+      <h1 id="h-home" class="sr-only">Home</h1>
+      <div class="storefront">
+        <div class="floor" aria-hidden="true"></div>
+        <div class="stars" aria-hidden="true"></div>
+        <button class="neon-play" id="playBtn"><span>PLAY</span></button>
+        <p class="play-sub" id="playSub"></p>
+      </div>
+      <div class="home-grid">
+        <div class="panel">
+          <h2>Ready to play?</h2>
+          <ul class="checks" id="homeChecks"></ul>
+        </div>
+        <div class="panel news-panel">
+          <div class="panel-head"><h2 id="newsTitle">What's new</h2><button class="ghost-btn" data-link="releases">All patch notes</button></div>
+          <p class="sub" id="newsMeta"></p>
+          <div class="md" id="newsBody"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MULTIPLAYER -->
+    <section class="screen" id="screen-multiplayer" aria-labelledby="h-mp">
+      <header class="screen-head"><h1 id="h-mp">Multiplayer</h1>
+        <p class="lead">Start the relay before or after launching the game. Keep this window open while you play.</p></header>
+      <div class="mp-grid">
+        <form class="panel mp-form" id="mpForm" autocomplete="off">
+          <div class="seg" role="radiogroup" aria-label="Session type">
+            <label><input type="radio" name="mode" value="host"><span>Host</span></label>
+            <label><input type="radio" name="mode" value="join"><span>Join</span></label>
+            <label><input type="radio" name="mode" value="solo"><span>Solo test</span></label>
+          </div>
+          <p class="hint" id="modeHint"></p>
+          <div class="field" data-for="join"><label for="fIp">Host address</label><input id="fIp" class="mono" placeholder="26.12.34.56" spellcheck="false"></div>
+          <div class="row2">
+            <div class="field" data-for="host join"><label for="fPort">UDP port</label><input id="fPort" class="mono" inputmode="numeric" value="7777"></div>
+            <div class="field" data-for="solo"><label for="fGhosts">Ghost players</label>
+              <select id="fGhosts"><option>1</option><option>2</option><option selected>3</option></select></div>
+            <div class="field"><label for="fCopy">Game copy</label>
+              <select id="fCopy"><option value="A">A (main)</option><option value="B">B (second copy)</option></select></div>
+          </div>
+          <div class="field" data-for="host join"><label for="fPass">Password</label>
+            <div class="pass"><input id="fPass" type="password" class="mono" spellcheck="false" autocomplete="off"><button type="button" class="ghost-btn" id="showPass">Show</button></div>
+            <small>At least 4 characters. Everyone uses the same one.</small></div>
+          <div class="field"><label for="fName">Your name</label><input id="fName" maxlength="32" spellcheck="false"></div>
+          <div class="actions">
+            <button type="submit" class="btn primary" id="startBtn">Start hosting</button>
+            <button type="button" class="btn" id="testConnBtn" data-for="join">Test connection</button>
+          </div>
+          <div class="addr" data-for="host" id="hostAddrs"></div>
+        </form>
+
+        <div class="mp-side">
+          <div class="panel session" id="sessionPanel">
+            <div class="session-head">
+              <div><div class="state" id="sessState">Not running</div><div class="sub" id="sessSub">Choose a session type, then start.</div></div>
+              <div class="rate" id="sessRate"></div>
+            </div>
+            <table class="players" id="playersTbl" aria-label="Players">
+              <thead><tr><th>#</th><th>Player</th><th>Role</th><th class="num">Ping</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="panel log-panel">
+            <div class="log-head"><h2>Relay log</h2><button class="ghost-btn" id="copyLog">Copy</button></div>
+            <pre class="log mono" id="relayLog" tabindex="0"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GUIDE -->
+    <section class="screen" id="screen-guide" aria-labelledby="h-guide">
+      <header class="screen-head"><h1 id="h-guide">How to play</h1>
+        <p class="lead">This is how SB COOP works once it is finished. Each step shows if it works today or if it is still coming.</p>
+        <p class="legend"><span class="tag ready">Works today</span><span class="tag wip">In progress</span><span class="tag soon">Coming</span></p></header>
+      <ol class="guide">
+        <li class="panel">
+          <h2>Get ready</h2>
+          <ul>
+            <li><span class="tag ready">Works today</span><span class="gt">Every player needs their own copy of Security Breach, on Steam or Epic Games.</span></li>
+            <li><span class="tag ready">Works today</span><span class="gt">In <b>Install &amp; updates</b>, install UE4SS 4.0.0, then the SB COOP mod. Everyone must have the same SB COOP version.</span></li>
+            <li><span class="tag ready">Works today</span><span class="gt">In <b>Tools</b>, back up your saves before you try a new version.</span></li>
+          </ul>
+        </li>
+        <li class="panel">
+          <h2>Connect your PCs</h2>
+          <ul>
+            <li><span class="tag ready">Works today</span><span class="gt">The easy way: everyone joins the same gaming VPN network (Radmin VPN, ZeroTier or Tailscale). The host shares their VPN address.</span></li>
+            <li><span class="tag ready">Works today</span><span class="gt">Without a VPN, the host opens UDP port 7777 on their internet box and shares their public IP address.</span></li>
+            <li><span class="tag ready">Works today</span><span class="gt">When Windows asks, allow SB COOP on private and public networks.</span></li>
+          </ul>
+        </li>
+        <li class="panel">
+          <h2>Host a game</h2>
+          <ul>
+            <li><span class="tag ready">Works today</span><span class="gt">In <b>Multiplayer</b>, choose Host, pick a password and click Start hosting.</span></li>
+            <li><span class="tag ready">Works today</span><span class="gt">Share one of your addresses, the port and the password with your friends.</span></li>
+            <li><span class="tag wip">In progress</span><span class="gt">Click Play, then start a new game or load the save you want to play together. Your game decides for the whole team.</span></li>
+          </ul>
+        </li>
+        <li class="panel">
+          <h2>Join a game</h2>
+          <ul>
+            <li><span class="tag ready">Works today</span><span class="gt">In <b>Multiplayer</b>, choose Join, enter the host's address, the port and the password, then click Join. If it fails, click Test connection.</span></li>
+            <li><span class="tag soon">Coming</span><span class="gt">Click Play and load any save: you are brought to where the host is, even if the game has already started.</span></li>
+          </ul>
+        </li>
+        <li class="panel">
+          <h2>Play together</h2>
+          <ul>
+            <li><span class="tag ready">Works today</span><span class="gt">You see the other players as Gregory and Freddy, walking, running and crouching where they really are.</span></li>
+            <li><span class="tag soon">Coming</span><span class="gt">Chica, Roxy, Monty and the staff bots are the same for everyone, and they can chase any player.</span></li>
+            <li><span class="tag soon">Coming</span><span class="gt">When one player is caught, everyone sees the jumpscare and the team starts again at the host's last checkpoint.</span></li>
+            <li><span class="tag soon">Coming</span><span class="gt">Each player has their own Freddy, with their own battery and Faz-Watch.</span></li>
+            <li><span class="tag soon">Coming</span><span class="gt">Missions, doors, security levels and the time of night are shared by the whole team.</span></li>
+            <li><span class="tag soon">Coming</span><span class="gt">The player who reaches an ending asks the group before it starts.</span></li>
+          </ul>
+        </li>
+        <li class="panel">
+          <h2>Save and come back</h2>
+          <ul>
+            <li><span class="tag soon">Coming</span><span class="gt">The host's save holds the team's progress. A player who comes back later continues from it.</span></li>
+          </ul>
+        </li>
+        <li class="panel">
+          <h2>Test alone</h2>
+          <ul>
+            <li><span class="tag ready">Works today</span><span class="gt">Solo test: ghost players replay your moves, so you can check the puppets without friends.</span></li>
+            <li><span class="tag ready">Works today</span><span class="gt">Two copies on one PC: start the game twice. The second one is copy B. Never save in copy B.</span></li>
+            <li><span class="tag ready">Works today</span><span class="gt">F2 hides or shows the other players. The other function keys are test tools: F3 triggers a real jumpscare.</span></li>
+          </ul>
+        </li>
+      </ol>
+    </section>
+
+    <!-- INSTALL -->
+    <section class="screen" id="screen-install" aria-labelledby="h-inst">
+      <header class="screen-head"><h1 id="h-inst">Install &amp; updates</h1>
+        <p class="lead">Downloads are checked against a signed list before anything is installed. Nothing changes until you click.</p></header>
+      <div class="stack" id="installList"></div>
+      <div class="panel">
+        <div class="panel-head"><h2>Mod backups</h2><span class="sub">Made automatically before each install</span></div>
+        <table class="tbl" id="backupsTbl"><thead><tr><th>Version</th><th>Saved on</th><th>Size</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+      <input type="file" id="zipPicker" accept=".zip" hidden>
+    </section>
+
+    <!-- TOOLS -->
+    <section class="screen" id="screen-tools" aria-labelledby="h-tools">
+      <header class="screen-head"><h1 id="h-tools">Tools</h1></header>
+      <div class="tools-grid">
+        <div class="panel tool">
+          <img src="img/icons/shield.png" alt="">
+          <div><h2>Back up game saves</h2>
+            <p>Copies your Security Breach saves to a dated folder in Documents. Do this before testing a new version.</p>
+            <p class="sub" id="lastSaveBackup"></p>
+            <div class="actions"><button class="btn primary" id="saveBackupBtn">Back up saves</button><button class="ghost-btn" data-open="saveBackups">Show backups</button></div></div>
+        </div>
+        <div class="panel tool">
+          <img src="img/icons/folder.png" alt="">
+          <div><h2>Open a folder</h2>
+            <p>Shortcuts to the folders you need when something goes wrong.</p>
+            <div class="chips">
+              <button class="chip" data-open="game">Game</button>
+              <button class="chip" data-open="mod">Mod</button>
+              <button class="chip" data-open="saves">Saves</button>
+              <button class="chip" data-open="crashes">Crash reports</button>
+              <button class="chip" data-open="launcher">Launcher</button>
+            </div></div>
+        </div>
+        <div class="panel tool">
+          <img src="img/icons/upload.png" alt="">
+          <div><h2>Export logs</h2>
+            <p>Puts these logs into one zip file in your Downloads folder, ready to send for help.</p>
+            <ul class="files mono" id="logFiles"></ul>
+            <div class="actions"><button class="btn primary" id="exportLogsBtn">Export zip</button></div></div>
+        </div>
+        <div class="panel tool">
+          <img src="img/icons/network.png" alt="">
+          <div><h2>Test the port</h2>
+            <p>Checks that the UDP port is free on this PC and lists the addresses to share. To test from the internet, a friend can use Join, then Test connection, with your address.</p>
+            <div class="inline"><label for="tPort">Port</label><input id="tPort" class="mono w-port" value="7777"><button class="btn" id="portTestBtn">Test</button></div>
+            <div class="result" id="portResult" hidden></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="screen" id="screen-settings" aria-labelledby="h-set">
+      <header class="screen-head"><h1 id="h-set">Settings</h1></header>
+      <div class="panel form-rows">
+        <div class="frow">
+          <div><h2>Game folder</h2><p class="sub">The folder that contains <span class="mono">fnaf9</span>. Found automatically for Steam and Epic Games. You can paste another folder.</p>
+            <div class="found" id="gamesFound"></div></div>
+          <div class="ctl"><input id="sGame" class="mono wide" spellcheck="false"><div class="actions"><button class="btn" id="saveGameBtn">Save folder</button><button class="ghost-btn" id="detectBtn">Detect again</button></div></div>
+        </div>
+        <div class="frow">
+          <div><h2>Update channel</h2><p class="sub">Beta gets new versions first. They may be less stable.</p></div>
+          <div class="ctl"><div class="seg small" role="radiogroup" aria-label="Update channel">
+            <label><input type="radio" name="chan" value="stable"><span>Stable</span></label>
+            <label><input type="radio" name="chan" value="beta"><span>Beta</span></label>
+          </div></div>
+        </div>
+        <div class="frow">
+          <div><h2>Check for updates at startup</h2><p class="sub">The launcher only looks. You still choose when to install.</p></div>
+          <div class="ctl"><label class="switch"><input type="checkbox" id="sAuto"><span></span></label></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="screen" id="screen-about" aria-labelledby="h-about">
+      <h1 id="h-about" class="sr-only">About</h1>
+      <div class="about-hero">
+        <img src="img/logo-sbcoop.svg" alt="SB COOP" class="about-logo">
+        <p>Co-op for 1 to 4 players in Five Nights at Freddy's: Security Breach.</p>
+      </div>
+      <div class="about-grid">
+        <div class="panel"><h2>Versions</h2><dl class="kv" id="aboutVersions"></dl></div>
+        <div class="panel"><h2>Licenses</h2><dl class="kv" id="aboutLicenses"></dl></div>
+        <div class="panel wide ai">
+          <h2>Made with AI</h2>
+          <p>SB COOP is made with AI. The mod, the relay, this launcher and their tests are written by Claude, an AI made by Anthropic. SBCOOPDEV directs the project and tests every version in the game.</p>
+        </div>
+        <div class="panel wide">
+          <h2>Project</h2>
+          <p>Source code, patch notes and downloads: <button class="ghost-btn inline-link" data-link="github">github.com/SBCOOPDEV/SBCOOP</button></p>
+          <p>Community: <button class="ghost-btn inline-link" data-link="discord">discord.gg/Pc4rgRvV3r</button></p>
+          <p class="sub">SB COOP is a fan-made mod. It is not affiliated with or endorsed by Steel Wool Studios or Scott Cawthon.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal-back" id="modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div class="actions right" id="modalActions"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="bridge-mock.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
