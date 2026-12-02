@@ -5,6 +5,8 @@ Co-op for 1 to 4 players in Five Nights at Freddy's: Security Breach.
 > **Work in progress. Not ready to play yet.**
 > Follow the progress and join test sessions on Discord: https://discord.gg/Pc4rgRvV3r
 
+> **Made with AI.** The code of SB COOP (mod, relay, launcher and tests) is written by Claude, an AI made by Anthropic. SBCOOPDEV directs the project and tests every version in the game.
+
 *Last updated: 2 December 2026*
 
 ## How it works
@@ -38,9 +40,9 @@ Every player runs their own full game. SB COOP only shares positions and game ev
 - [x] Puppets appear and disappear by themselves when players join or leave
 - [ ] First test with two real PCs (mod 0.7.0)
 - [ ] In-game test of mod 0.8.0
-- [ ] Windows launcher: play button, mod install and updates, multiplayer panel, log export
+- [x] Windows launcher 0.4.0 written: play button, mod and UE4SS install with backups, signed updates, multiplayer panel with player names and pings, guide, port test, log export (tested outside Windows, first Windows test coming)
 - [ ] Version check when a player joins
-- [ ] Port test and port opening guide
+- [ ] Port opening guide with pictures
 - [ ] Colour and name for each player
 - [ ] Player list in the game
 
@@ -64,7 +66,7 @@ Every player runs their own full game. SB COOP only shares positions and game ev
 | Mod | 0.8.0 | Tested outside the game, in-game test coming |
 | Mod | 0.7.0 | Tested in the game (two copies of the game on one PC) |
 | Relay | 0.3.0 | Window, solo test with ghost players |
-| Launcher | 0.4.0 | In development |
+| Launcher | 0.4.0 | Written and tested outside Windows, first Windows test coming |
 
 Downloads will be on the Releases page once a version is ready for testers.
 
