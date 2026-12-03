@@ -2,11 +2,13 @@
 //
 // This is the core of the old standalone relay 0.3.0 (sbcoop-relais.exe),
 // reused as is inside the launcher. Only the log messages are now in English,
-// and two optional additions were made, both ignored by the old standalone
+// and optional additions were made, all ignored by the old standalone
 // relays 0.1.0 to 0.3.0:
 //   - the host also pings its clients (type 7); recent clients answer (type 8),
 //     so the host can show each player's ping;
-//   - the host sends the player list (type 10, "roster") to its clients.
+//   - the host sends the player list (type 10, "roster") to its clients;
+//   - the host sends its animatronics (type 11, anims_<X>.txt written by its
+//     mod) to its clients, whose relay writes them to anims_in_<X>.txt.
 //
 // The wire texts of REJECT stay the same as before (old relays display them).
 //
@@ -52,6 +54,7 @@ const (
 	tPong      byte = 8
 	tBye       byte = 9
 	tRoster    byte = 10 // launcher only: player list, host -> clients
+	tAnims     byte = 11 // launcher only: the host's animatronics, host -> clients
 
 	maxPacket     = 1200
 	maxLine       = 400
@@ -131,6 +134,8 @@ type relay struct {
 	recv     uint64
 	lastLine string
 	seq      uint32
+
+	lastAnims string // host: last list of animatronics sent
 
 	// host
 	clients    map[string]*clientInfo
@@ -374,6 +379,57 @@ func parseRoster(b []byte) ([]rosterEntry, bool) {
 func (r *relay) bridgePath() string { return filepath.Join(r.dir, "bridge_"+r.inst+".txt") }
 func (r *relay) netInPath() string  { return filepath.Join(r.dir, "net_in_"+r.inst+".txt") }
 func (r *relay) beatPath() string   { return filepath.Join(r.dir, "relais_"+r.inst+".txt") }
+
+// Animatronics (step 3): the host's mod writes anims_<X>.txt, the relay sends
+// it to the clients, whose relay writes anims_in_<X>.txt for their mod.
+func (r *relay) animsPath() string   { return filepath.Join(r.dir, "anims_"+r.inst+".txt") }
+func (r *relay) animsInPath() string { return filepath.Join(r.dir, "anims_in_"+r.inst+".txt") }
+
+// A list of animatronics: "A <seq>\n", one line per animatronic, "E\n".
+// Printable ASCII and line breaks only, one packet at most.
+func validAnims(b []byte) bool {
+	if len(b) < 6 || len(b) > maxPacket-len(magic)-1 {
+		return false
+	}
+	if !strings.HasPrefix(string(b), "A ") || !strings.HasSuffix(string(b), "\nE\n") {
+		return false
+	}
+	for _, c := range b {
+		if c != '\n' && (c < 32 || c > 126) {
+			return false
+		}
+	}
+	return true
+}
+
+// Host: sends the list of animatronics written by the mod when it changed.
+// "\r\n" line breaks (a file written in text mode on Windows) become "\n".
+func (r *relay) hostSendAnims() {
+	raw, err := os.ReadFile(r.animsPath())
+	if err != nil {
+		return
+	}
+	data := []byte(strings.ReplaceAll(string(raw), "\r\n", "\n"))
+	if !validAnims(data) || string(data) == r.lastAnims {
+		return
+	}
+	r.lastAnims = string(data)
+	for _, c := range r.clients {
+		r.send(c.addr, tAnims, data)
+	}
+}
+
+// Client: writes the host's list for the mod (temporary file, then rename).
+func (r *relay) writeAnimsIn(data []byte) {
+	tmp := r.animsInPath() + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err == nil {
+		if err := os.Rename(tmp, r.animsInPath()); err == nil {
+			return
+		}
+		os.Remove(tmp)
+	}
+	os.WriteFile(r.animsInPath(), data, 0o644)
+}
 
 // Reads the first complete line of bridge_<X>.txt (the mod writes it whole
 // with a final line break; without line break, the write is in progress).
@@ -722,6 +778,7 @@ func (r *relay) clientHandle(addr *net.UDPAddr, t byte, payload []byte) {
 			r.states = map[byte]*remoteState{}
 			r.dirty = true
 			r.mu.Unlock()
+			os.Remove(r.animsInPath())
 			r.logf("The host stopped the session. Trying again every %d s.", int(helloEvery.Seconds()))
 		}
 	case tPing: // ping of a launcher host: answer with the same payload
@@ -740,6 +797,10 @@ func (r *relay) clientHandle(addr *net.UDPAddr, t byte, payload []byte) {
 		if entries, ok := parseRoster(payload); ok {
 			r.roster = entries
 		}
+	case tAnims:
+		if r.connected && validAnims(payload) {
+			r.writeAnimsIn(payload)
+		}
 	}
 }
 
@@ -751,6 +812,7 @@ func (r *relay) clientTick() {
 		r.states = map[byte]*remoteState{}
 		r.dirty = true
 		r.mu.Unlock()
+		os.Remove(r.animsInPath())
 		r.logf("Connection to the host lost. Trying again every %d s.", int(helloEvery.Seconds()))
 	}
 	if !r.connected && time.Since(r.lastHello) >= helloEvery {
@@ -846,6 +908,9 @@ func (r *relay) run(stop <-chan struct{}) {
 					r.send(r.hostAddr, tState, statePayload(r.myID, r.seq, line))
 				}
 			}
+			if r.isHost && r.ghosts == 0 && len(r.clients) > 0 {
+				r.hostSendAnims()
+			}
 		case <-write.C:
 			if r.ghosts > 0 {
 				r.ghostReplay(time.Now())
@@ -899,6 +964,9 @@ func (r *relay) shutdown() {
 	}
 	os.Remove(r.beatPath())
 	os.Remove(r.netInPath())
+	if !r.isHost {
+		os.Remove(r.animsInPath())
+	}
 	r.logf("Relay stopped.")
 	if r.conn != nil {
 		r.conn.Close()

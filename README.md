@@ -60,6 +60,13 @@ Every player runs their own full game. SB COOP only shares positions and game ev
 - [ ] Colour and name for each player
 - [ ] Player list in the game
 
+### In progress: shared animatronics (step 3)
+
+- [x] The host's Chica is shown to every player at the same place, with her animations: walking, running, stunned, searching hiding places, rummaging (tested in the game)
+- [x] During a session, the other players' own animatronics are paused and hidden
+- [ ] Roxy, Monty and shattered Chica
+- [ ] A staff bot that calls Chica in another player's game
+
 ### Next steps, in this order
 
 | Step | What it brings |
@@ -77,8 +84,8 @@ Every player runs their own full game. SB COOP only shares positions and game ev
 
 | Part | Version | State |
 |---|---|---|
-| Launcher | 0.0.1 | First public release. Tested outside Windows; Windows tests start with this release. |
-| Mod | 0.0.1 | Puppets for up to 4 players. Tested outside the game; the 2-player version was tested in the game. |
+| Launcher | 0.0.2 | Sends the host's animatronics to the other players. Tested on Windows with two copies of the game on one PC. |
+| Mod | 0.0.2 | Puppets for up to 4 players, players see each other only in the same session, puppets of players who leave disappear, the host's Chica is shared. Tested in the game with two copies on one PC. |
 
 Version numbers started again at 0.0.1 for the first public release. The old test versions (mod 0.1 to 0.8, relay 0.1 to 0.3, launcher 0.4) were never published.
 

@@ -6,6 +6,7 @@ package main
 // Run with -race.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -346,5 +347,66 @@ func TestGhostSession(t *testing.T) {
 	s.halt(t)
 	if _, err := os.Stat(filepath.Join(d, "net_in_A.txt")); !os.IsNotExist(err) {
 		t.Fatal("net_in_A.txt not deleted")
+	}
+}
+
+// Step 3: the host's mod writes anims_A.txt; the client's relay writes the same
+// list to anims_in_B.txt, follows its changes, ignores an invalid list, and
+// removes the file when it stops.
+func TestAnimatronicsForwarded(t *testing.T) {
+	d := modDir(t)
+	os.WriteFile(filepath.Join(d, "bridge_A.txt"), []byte(bridgeLine(1, "10.0")+"\n"), 0o644)
+	os.WriteFile(filepath.Join(d, "bridge_B.txt"), []byte(bridgeLine(1, "20.0")+"\n"), 0o644)
+	list := func(seq int, x string) string {
+		return fmt.Sprintf("A %d\n1 0 VC %s 300.0 0.0 -90.0 500.0 0.0\nE\n", seq, x)
+	}
+	os.WriteFile(filepath.Join(d, "anims_A.txt"), []byte(list(1, "1200.0")), 0o644)
+
+	host := launch(t, config{host: true, port: 17792, password: "secret", inst: "A", dir: d, name: "h"})
+	client := launch(t, config{hostAddr: "127.0.0.1", port: 17792, password: "secret", inst: "B", dir: d, name: "c"})
+	in := filepath.Join(d, "anims_in_B.txt")
+	read := func() string { b, _ := os.ReadFile(in); return string(b) }
+
+	waitFor(t, "first list on the client", 4*time.Second, func() bool { return read() == list(1, "1200.0") })
+	os.WriteFile(filepath.Join(d, "anims_A.txt"), []byte(list(2, "1250.0")), 0o644)
+	waitFor(t, "changed list on the client", 2*time.Second, func() bool { return read() == list(2, "1250.0") })
+
+	// written in text mode on Windows ("\r\n"): sent with "\n" (test in the game of 03/12)
+	os.WriteFile(filepath.Join(d, "anims_A.txt"), []byte(strings.ReplaceAll(list(5, "1260.0"), "\n", "\r\n")), 0o644)
+	waitFor(t, "\\r\\n list on the client, with \\n", 2*time.Second, func() bool { return read() == list(5, "1260.0") })
+	os.WriteFile(filepath.Join(d, "anims_A.txt"), []byte(list(2, "1250.0")), 0o644)
+	waitFor(t, "list back", 2*time.Second, func() bool { return read() == list(2, "1250.0") })
+
+	// a list being written (no "E" yet) or with control characters is not sent
+	os.WriteFile(filepath.Join(d, "anims_A.txt"), []byte("A 3\n1 0 V 1300.0"), 0o644)
+	time.Sleep(300 * time.Millisecond)
+	os.WriteFile(filepath.Join(d, "anims_A.txt"), []byte("A 4\n1 0 V\x01 1.0\nE\n"), 0o644)
+	time.Sleep(300 * time.Millisecond)
+	if read() != list(2, "1250.0") {
+		t.Fatalf("invalid list forwarded: %q", read())
+	}
+
+	client.halt(t)
+	if _, err := os.Stat(in); !os.IsNotExist(err) {
+		t.Fatal("anims_in_B.txt not removed when the client stops")
+	}
+	host.halt(t)
+	if _, err := os.Stat(filepath.Join(d, "anims_A.txt")); err != nil {
+		t.Fatal("the host's relay must not remove the mod's anims_A.txt")
+	}
+}
+
+func TestValidAnims(t *testing.T) {
+	for in, want := range map[string]bool{
+		"A 1\nE\n": true,
+		"A 7\n1 0 V 1.0 2.0 3.0 4.0 5.0 6.0\nE\n": true,
+		"A 1\n1 0 V":     false,
+		"B 1\nE\n":       false,
+		"A 1\n\x02\nE\n": false,
+		"A 1\n" + strings.Repeat("x", maxPacket) + "\nE\n": false,
+	} {
+		if validAnims([]byte(in)) != want {
+			t.Errorf("validAnims(%q) != %v", in, want)
+		}
 	}
 }

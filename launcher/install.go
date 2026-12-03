@@ -59,7 +59,7 @@ func isRuntimeFile(rel string) bool {
 		return false
 	}
 	n := strings.ToLower(rel)
-	for _, p := range []string{"research_log_", "relais_log_", "bridge_", "net_in_", "instance_"} {
+	for _, p := range []string{"research_log_", "relais_log_", "bridge_", "net_in_", "instance_", "anims_"} {
 		if strings.HasPrefix(n, p) {
 			return true
 		}

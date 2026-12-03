@@ -42,11 +42,18 @@ try:
     for hb, cb, label, port in pairs:
         d = mk(root, str(port))
         (d/"bridge_A.txt").write_text(line(1, 10) + "\n"); (d/"bridge_B.txt").write_text(line(1, 20) + "\n")
+        # a launcher host also sends its animatronics (type 11): old clients must ignore it
+        (d/"anims_A.txt").write_text("A 1\n1 0 V 1200.0 300.0 0.0 -90.0 0.0 0.0\nE\n")
         h = start(hb, ["-heberger", "-port", str(port), "-mdp", "secret", "-exemplaire", "A"], d)
         time.sleep(0.3)
         c = start(cb, ["-rejoindre", "127.0.0.1", "-port", str(port), "-mdp", "secret", "-exemplaire", "B", "-nom", "c"], d)
         ok = wait(lambda: rd(d, "net_in_B.txt").startswith("P1 " + line(1, 10)) and rd(d, "net_in_A.txt").startswith("P2 " + line(1, 20)))
         check(ok, label + ": positions exchanged both ways")
+        if hb == NEW:
+            # old client: ignores type 11, keeps exchanging positions
+            (d/"bridge_A.txt").write_text(line(2, 11) + "\n")
+            check(wait(lambda: rd(d, "net_in_B.txt").startswith("P1 " + line(2, 11))) and not (d/"anims_in_B.txt").exists(),
+                  label + ": old client ignores the animatronics (type 11)")
         stop(c)
         check(wait(lambda: "P2 " not in rd(d, "net_in_A.txt"), 1.5), label + ": client departure seen by the host")
         stop(h)

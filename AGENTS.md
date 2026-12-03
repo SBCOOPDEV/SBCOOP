@@ -33,16 +33,21 @@ relay; the other players appear as puppets (`SkeletalMeshActor`).
    its own: it crashed the game.
 3. **Never spawn a `Freddy_C`**: a second one destroys the real Freddy.
 4. Wrap every call into the game in `pcall`; check objects with `IsValid`.
+   Do not keep assets loaded with `LoadAsset` as objects between frames: the
+   game's garbage collector can free them (crash of 03/12). Keep the path and
+   look the asset up again right before using it.
 5. **Do not break compatibility** (old relays and mods must keep working):
    - the bridge line keeps its 18 fields;
-   - network message types 1 to 10 keep their meaning; new data gets a new type
-     (next free: 11), which older relays ignore;
+   - network message types 1 to 11 keep their meaning; new data gets a new type
+     (next free: 12), which older relays ignore;
    - the REJECT texts stay `mot de passe incorrect` and `partie pleine` (French,
      on purpose: old relays display them);
    - the words `hote`, `client` and `solo` in `relais_<X>.txt` stay as they are
      (the mod reads them);
    - file names in the mod folder: `bridge_<X>.txt`, `net_in_<X>.txt`,
-     `relais_<X>.txt`, `instance_<X>.txt`, `research_log_<X>.txt`.
+     `relais_<X>.txt`, `instance_<X>.txt`, `research_log_<X>.txt`,
+     `anims_<X>.txt`, `anims_in_<X>.txt`; the formats are in
+     [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 6. **Log messages are tested**: `harness_bridge.py`, `e2e_relay.py` and
    `e2e_4.py` look for exact log texts. If you change a message, change the
    tests with it.

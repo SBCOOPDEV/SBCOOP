@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	launcherVersion = "0.0.1"
+	launcherVersion = "0.0.2"
 	modFolderName   = "SBCOOP"
 	// Folder name of the test versions before 0.0.1. Installing the mod moves
 	// it away, so the game never loads two copies of the mod.

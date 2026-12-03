@@ -63,9 +63,13 @@ try:
         time.sleep(0.05)
 
     for n, lua in enumerate(mods_lua):
-        nv, gl = lua.eval("n_valid()"), lua.eval("gx_list()")
+        nv = lua.eval("#puppets('RIG_Gregory_') + #puppets('RIG_Glamrock_Freddy')")
+        gl = lua.eval("gx_list()")
         others = ",".join(str(1000 * (k + 1)) for k in range(4) if k != n)
         check(nv == 6 and gl == others, f"PC {n + 1}: 3 pairs at the positions of the others ({gl})")
+    # step 3: each client shows the host's Chica (PC 1 is the host)
+    nc = [lua.eval("#puppets('RIG_Glamrock_Chica')") for lua in mods_lua]
+    check(nc == [0, 1, 1, 1], f"the 3 clients show the host's Chica, the host none ({nc})")
 
     # the client of PC 3 stops (Ctrl+C): the others remove its pair
     procs[2].send_signal(2)

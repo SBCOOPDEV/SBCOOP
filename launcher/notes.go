@@ -24,7 +24,7 @@ const (
 //go:embed notes_builtin.md
 var builtinNotes string
 
-const builtinNotesVersion = "0.0.1"
+const builtinNotesVersion = "0.0.2"
 
 type ghRelease struct {
 	TagName     string `json:"tag_name"`

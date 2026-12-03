@@ -62,8 +62,12 @@ You can test multiplayer alone:
 - Start the game, then double-click `fnaf9.exe` again: a second copy starts.
 - The first copy is **A**, the second is **B**. The mod finds this by itself
   (`instance_A.txt`).
-- Without the relay, A and B read each other's position directly. With the
-  launcher, host in copy A and join `127.0.0.1` in copy B (setting "Game copy").
+- With the launcher, host in copy A and join `127.0.0.1` in copy B (setting
+  "Game copy"). The copies see each other only in the same relay session.
+- Without the relay (development tests, F11): create an empty
+  `direct_mode.txt` in the mod folder, and A and B read each other's position
+  directly. This stops once the relay runs in the game session. Installing the
+  mod from the launcher removes the file.
 - **Keys act in both copies**: UE4SS only checks the type of the window in
   front, not its process. Keep one copy open for the research keys.
 - **Both copies share the save folder**: never save in copy B.
@@ -136,9 +140,15 @@ default list covers world state, missions, saves, AI sight, Freddy, jumpscares,
 | Gregory animations | `/Game/Animations/Gregory/<name>.<name>` with `Gregory_Idle_Standard`, `Gregory_Walk_Forward`, `Gregory_Run_Forward`, `Gregory_Idle_Standard_Crouched`, `Gregory_Walk_Forward_Crouched` |
 | Freddy model | `/Game/Model_Assets/Chars/Freddy/RIG_Glamrock_Freddy.RIG_Glamrock_Freddy` |
 | Freddy animations | `/Game/Animations/Freddy/<name>.<name>` with `Freddy_Idle_Standard_Loop`, `Freddy_Walk`, `Freddy_Run` |
+| Chica model | `/Game/Model_Assets/Chars/Chica/RIG_Glamrock_Chica.RIG_Glamrock_Chica` |
+| Chica animations | `/Game/Animations/Chica/<name>.<name>` with `Chica_Idle_LOOP`, `Chica_Walk_LOOP`, `Chica_Run`, `Chica_Stun_Loop`, `Chica_Idle_ScanBoth` (also `Chica_Search_*`, `Chica_Rummage_*`, `Chica_Jumpscare`) |
+| Other models seen | `/Game/Model_Assets/Chars/Shattered_Chica/RIG_Shattered_Chica`, `Endo/RIG_Endo`, `Vanny/RIG_Vanny`, `Staffbot/RIG_Staffbot` and other bots (same folder pattern, name repeated after the dot) |
 
 - Find an asset with `StaticFindObject(path)`. If it is not in memory, load it
   with `LoadAsset(path)` (needed for `Freddy_Run`).
+- Keep the **path**, not the object, between frames. An asset loaded with
+  `LoadAsset` that nothing in the game uses can be freed by the garbage
+  collector; look it up again right before using it (see Lessons learned).
 - The models must be turned by **-90°** of yaw (checked in the game).
 
 ### Progress
@@ -181,9 +191,47 @@ lists 40 `ActivatedObjects` read after the mission EscapeDaycare.
 
 - Behavior trees: `AIChicaBT`, `FreddyBT`, and the staff bots' trees.
 - Chica, Roxy and Monty share the class `AISeeker_C`
-  (`/Game/Blueprints/AI/Seeker/AISeeker.AISeeker_C`; Chica is
-  `ChicaStandard_C`). Staff bots are `StaffBotBase_C` (for example
+  (`/Game/Blueprints/AI/Seeker/AISeeker.AISeeker_C`). Classes:
+  `ChicaStandard_C` → `Chica_C` → `AISeeker_C` →
+  `DebuggableAICharacter_C` → `FNAFBaseAICharacter` → `FNAFBaseCharacter` →
+  `Character`; `Roxy_C` and `Monty_C` (folders `AI/Seeker/Roxy`,
+  `AI/Seeker/Monty`) derive from `AISeeker_C`. Controllers:
+  `AIChicaController_C`, `RoxyAIController_C`, `MontyAIController_C`, all
+  from `AISeekerController_C`. Staff bots are `StaffBotBase_C` (for example
   `StaffBotSecurityPatrol_C`).
+- Useful `AISeeker_C` variables: `ManagedAIType` (`EFNAFAISpawnType`),
+  `IsShatteredType`, `InChaseMode`, `Stunned`, `RunningSearchAnim`,
+  `SearchingPOI`, `AlertStatus`, `PlayerCaptureTrigger`, `CurrentRoom`.
+  Functions include `ForceJumpscarePlayer`, `ForceChasePlayer`, `TeleportAI`,
+  `StunForDuration`, `SetChaseMode`, `RestartAI`.
+- `EFNAFAISpawnType`: 0 Chica, 1 Roxy, 2 Monty, 3 Vanessa, 4 DJMusicMan,
+  5 Endo, 6 MapBot, 7 Freddy, 8 LittleDJMusicMan, 9 VannyStaffBots,
+  10 DLC_Rabbit, 11 Sun_And_Moon, 12 MaskBot, 13 HeadlessFreddy.
+  `EFNAFAISubType`: 0 Normal, 1 Shattered, 2 Ruined_SingleSpawn,
+  3 Ruined_Patrol, 4 None.
+- `AIManagementSystem` is a `WorldSubsystem` (one per world). Among its
+  functions: `SpawnAITypeAtLocation(AIType, SpawnLocation, ForceShattered)`,
+  `SpawnAITypeWithTransform(AIType, SpawnTransform, ForceShattered,
+  CollisionOverrideMethod, Owner)`, `GetExistingPawn(AIType,
+  RequireShattered)`, `GetAllAnimatronicPawns`, `GetAllAI`,
+  `SetSpawningEnabled(enable)`, `SetWorldSpawnEnabled(bEnable)`,
+  `SetAITeleportEnabled(bEnable)`, `PauseManager`, `DestroyAllAI`,
+  `RemoveAllCharacters`.
+- **What an animatronic plays** is decided by its animation blueprint
+  (`Animatronic_ABP_Chica_C`, child of `Animatronic_ABP_MASTER_C`), reached
+  with `Mesh:GetAnimInstance()`. Useful variables: `isSearching` and
+  `HideType` (search of a hiding place), `isRummaging` (garbage), `IsOpen`,
+  `CanScan`, `ScanVariation`, `MoveSpeedInput`, `isMoving`.
+- `EHideObjectType`: 0 None, 1 Table, 2 Locker, 3 PhotoBooth,
+  4 FirstAidBooth, 5 Stroller, 6 ServiceCart, 7 Kiosk, 8 BeverageCart.
+  Chica's search animations: `Chica_Search_Locker`, `_Photobooth`,
+  `_FirstAid`, `_Stroller`, `_ServiceCart`, `_Kiosk`, `_Cart` (matched to the
+  types by name; `_Cart` is taken for BeverageCart, Table has none).
+  Rummaging: `Chica_Rummage_IN`, `_LOOP`, `_OUT`. Room scans:
+  `Chica_Idle_ScanBoth`, `_ScanLEFT`, `_ScanRIGHT`.
+- Two `ChicaStandard_C` can exist at the same time in `MAP_TheWorld` while
+  only one has a controller: an animatronic without a controller is not
+  active.
 - Sight: `SightComponent` on animatronics, `VisualSourceComponent` on targets.
   `AIManagementSystem` is built around "the player": `AISpottedPlayer`,
   `AILostSightOfPlayer`, `SpawnAINearPlayer`.
@@ -206,9 +254,8 @@ lists 40 `ActivatedObjects` read after the mission EscapeDaycare.
   `GetPlayerCharacter` (audio, animation, Freddy, bots, HUD). Making the AI
   chase other players will probably need a C++ UE4SS mod; Lua is too slow at
   that rate.
-- Spawn and jumpscare functions exist (for example `SpawnAITypeAtLocation`,
-  `ForceJumpscarePlayer`), but their parameters are not known yet: they need
-  checking in a full dump.
+- The spawn functions above take the parameters listed (object dump of
+  03/12); they were not called by the mod yet.
 
 ### Jumpscares and death
 
@@ -276,8 +323,10 @@ Inside `mod/SBCOOP/Scripts/main.lua`:
   own movement. Idle under 30 units/s, otherwise walk, or run when sprinting;
   crouched animations when the player crouches. A change must last 0.15 s
   before it is played. Gregory is hidden while the player is inside Freddy.
-- **Players joining and leaving**: up to 3 remote players. A player missing
-  from the relay for 2 s, or silent for 10 s, is removed with its puppets.
+- **Players joining and leaving**: up to 3 remote players. Puppets with no new
+  position for 3 s (game closed, loading, paused) are removed and made again
+  when positions come back. A player missing from the relay for 2 s, or silent
+  for 10 s, is forgotten.
 - **F11 mode** (an animatronic as a puppet): `StopLogic`, capture zone off,
   `MoveToLocation` 5 times per second unless closer than 0.6 m, teleport beyond
   15 m, teleport when stuck (more than 3 m away without getting 0.5 m closer for
@@ -290,7 +339,7 @@ The big open problems:
 
 | Step | Goal | Done when |
 |---|---|---|
-| Shared animatronics | AI runs on the host only; clients show Chica, Roxy and Monty as puppets at the host's positions, with a network number per animatronic (next free message type: 11) | everyone sees the same animatronics at the same places |
+| Shared animatronics (in progress) | done for Chica (normal): the host sends its animatronics (message type 11), clients pause and hide their own and show the host's ones as puppets. To do: Roxy, Monty and shattered Chica (their models and animations must be checked in a dump made where they are loaded) | everyone sees the same animatronics at the same places |
 | Shared deaths | the host decides one death; every PC calls the real jumpscare on its own Gregory, then everyone reloads together (the `GameOverUI_C` → `OpenLevel` flow must be intercepted) | the right jumpscare on all PCs within 100 ms; two deaths less than 1 s apart give one jumpscare |
 | Freddy for each player | each player's real Freddy, others as puppets, own battery, access ruled by `bCanCallFreddy` and `bCanEnterExitFreddy` | 4 Freddys with 4 battery levels |
 | Interactions | stable id per object, client asks, host checks and runs it, everyone gets the result | no item picked up twice, no door out of sync |
@@ -337,6 +386,13 @@ inside Freddy.
   sprint in the bridge line.
 - An animatronic or staff bot driven by `MoveToLocation` can get stuck far from
   its target (seen at 14.5 m): detect it and teleport.
+- **Crash of 03/12**: `EXCEPTION_ACCESS_VIOLATION` in the game, called from
+  Lua, about 35 s after the Chica puppet appeared on a client. Its walk, run,
+  stun and scan animations had been loaded with `LoadAsset` and kept as Lua
+  objects; Lua references do not stop Unreal's garbage collector, so they were
+  freed, and `PlayAnimation` used a freed one. Fixed by keeping the paths and
+  calling `StaticFindObject` (or `LoadAsset` again) right before
+  `PlayAnimation`. The playing animation is kept by the puppet's component.
 
 ## Public sources
 

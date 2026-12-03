@@ -64,6 +64,26 @@ mock_trig = trig
 function seeker:GetController() return ctrl end
 seeker.PlayerCaptureTrigger = trig
 seekers_present = true
+-- variables and model of an AISeeker_C (object dump of 03/12), for step 3
+seeker.ManagedAIType = 0          -- EFNAFAISpawnType::Chica
+seeker.IsShatteredType = false
+seeker.InChaseMode = false
+seeker.Stunned = false
+seeker.RunningSearchAnim = false
+seeker.bHidden = false
+seeker.collision = true
+function seeker:SetActorHiddenInGame(h) self.bHidden = h end
+function seeker:SetActorEnableCollision(c) self.collision = c end
+local smesh = {}
+function smesh:IsValid() return true end
+function smesh:K2_GetComponentLocation() return vec(seeker.loc.X, seeker.loc.Y, seeker.loc.Z - 120) end
+function smesh:K2_GetComponentRotation() return { Pitch = 0, Yaw = -90, Roll = 0 } end
+seeker.Mesh = smesh
+-- her animation blueprint (Animatronic_ABP_MASTER_C variables, dump of 03/12)
+seeker_abp = { isSearching = false, HideType = 0, isRummaging = false }
+function seeker_abp:IsValid() return true end
+function smesh:GetAnimInstance() return seeker_abp end
+mock_brain = brain
 
 -- staff bot (no capture zone), with its own controller
 staffbot = make_actor("StaffBotSecurityPatrol_C /Game/Maps/World.Bot", 800, 0, 100)
@@ -156,8 +176,8 @@ function ws:GetFreddyPawn() return freddy end
 
 -- classes and assets for the visual puppets
 local function make_asset(path)
-    local a = { path = path }
-    function a:IsValid() return true end
+    local a = { path = path, freed = false }
+    function a:IsValid() return not self.freed end
     function a:GetFullName() return "Asset " .. self.path end
     return a
 end
@@ -172,16 +192,52 @@ for _, path in ipairs({
     "/Game/Model_Assets/Chars/Freddy/RIG_Glamrock_Freddy.RIG_Glamrock_Freddy",
     "/Game/Animations/Freddy/Freddy_Idle_Standard_Loop.Freddy_Idle_Standard_Loop",
     "/Game/Animations/Freddy/Freddy_Walk.Freddy_Walk",
+    "/Game/Model_Assets/Chars/Chica/RIG_Glamrock_Chica.RIG_Glamrock_Chica",
+    "/Game/Animations/Chica/Chica_Idle_LOOP.Chica_Idle_LOOP",
+    "/Game/Animations/Chica/Chica_Walk_LOOP.Chica_Walk_LOOP",
+    "/Game/Animations/Chica/Chica_Run.Chica_Run",
+    "/Game/Animations/Chica/Chica_Stun_Loop.Chica_Stun_Loop",
+    "/Game/Animations/Chica/Chica_Idle_ScanBoth.Chica_Idle_ScanBoth",
 }) do assets[path] = make_asset(path) end
--- Freddy_Run is not in memory: it must go through LoadAsset
+-- Freddy_Run and the Chica search and rummage animations are not in memory:
+-- they must go through LoadAsset. Every known asset can be loaded again after
+-- the garbage collector freed it (gc_run).
+loadable = { ["/Game/Animations/Freddy/Freddy_Run.Freddy_Run"] = true }
+for _, n in ipairs({ "Rummage_LOOP", "Search_Locker", "Search_Photobooth", "Search_FirstAid",
+                     "Search_Stroller", "Search_ServiceCart", "Search_Kiosk", "Search_Cart" }) do
+    loadable["/Game/Animations/Chica/Chica_" .. n .. ".Chica_" .. n] = true
+end
+for path in pairs(assets) do loadable[path] = true end
 loadasset_calls = 0
 LoadAsset = function(path)
     loadasset_calls = loadasset_calls + 1
-    if path == "/Game/Animations/Freddy/Freddy_Run.Freddy_Run" then
-        assets[path] = make_asset(path)
+    if loadable[path] then
+        assets[path] = assets[path] or make_asset(path)
         return assets[path]
     end
     return nil
+end
+-- Garbage collector of the game: frees the assets under prefix that no living
+-- puppet uses (mesh or animation playing). The old objects become invalid.
+freed_plays = 0
+function gc_run(prefix)
+    local used = {}
+    for _, a in ipairs(spawned) do
+        local c = a.valid and a.SkeletalMeshComponent
+        if c then
+            if c.mesh then used[c.mesh] = true end
+            if c.anim then used[c.anim] = true end
+        end
+    end
+    local n = 0
+    for path, obj in pairs(assets) do
+        if path:sub(1, #prefix) == prefix and not used[obj] then
+            obj.freed = true
+            assets[path] = nil
+            n = n + 1
+        end
+    end
+    return n
 end
 sk_class = make_asset("/Script/Engine.SkeletalMeshActor")
 spawned = {}
@@ -197,7 +253,13 @@ function gs_default:BeginDeferredActorSpawnFromClass(ctx, cls, t, mode, owner)
     function comp:SetSkeletalMesh(m, reinit) self.mesh = m end
     function comp:SetCollisionEnabled(c) self.coll = c end
     function comp:SetAnimationMode(m) self.mode = m end
-    function comp:PlayAnimation(anim, loop) assert(loop == true); self.anim = anim; self.plays = self.plays + 1 end
+    function comp:PlayAnimation(anim, loop)
+        assert(type(loop) == "boolean")
+        self.loop = loop
+        -- in the game, playing a freed animation crashes (03/12, 19:55)
+        if anim == nil or not anim:IsValid() then freed_plays = freed_plays + 1 end
+        self.anim = anim; self.plays = self.plays + 1
+    end
     a.SkeletalMeshComponent = comp
     a.hidden = false
     function a:SetActorHiddenInGame(h) self.hidden = h end
@@ -309,6 +371,8 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="sbcoop_bridge_"))
     mod = work / "SBCOOP"
     shutil.copytree(src_mod, mod)
+    # sections 1 to 12 test two copies on one PC without the relay
+    (mod / "direct_mode.txt").write_text("", encoding="utf-8")
     clock = 1_000_000
     failures = []
 
@@ -568,11 +632,17 @@ def main():
     check("network relay found" in loga, "A finds the network relay")
     check("remote player 2 received through the relay" in loga, "A reads player 2 in net_in_A.txt")
     check("received (X=4250" in loga, "A uses the position received from the network")
-    # the relay stops: back to the direct bridge
+    # the relay stops: the other players are removed, and the other copy's file
+    # is no longer read in this game session (stopping the relay = leaving)
     (mod / "relais_A.txt").unlink()
-    clock += 1
-    tick([a, b], clock, 2)
-    check("no network relay" in log_of(mod, "A"), "A goes back to the direct bridge when the relay stops")
+    before = len(log_of(mod, "A"))
+    for _ in range(4):
+        clock += 1
+        tick([a, b], clock, 2)
+    tail = log_of(mod, "A")[before:]
+    check("no network relay any more" in tail, "A notices that the relay stopped")
+    check("positions of copy B received" not in tail and "copy B: making its puppets" not in tail
+          and a.eval("n_valid()") == 0, "relay stopped: no fallback on copy B's file, no puppet left in A")
 
     # 14. Three remote players through the relay (one copy, separate folder)
     # The mod increases its number at each send (20 times per second), even when still:
@@ -646,7 +716,8 @@ def main():
     # a player silent for more than 10 s (game over, loading): removed, then made again when back
     frozen = "".join(f"P{pid} 777 G {x:.1f} 100.0 90.0 0.0 90.0 0.0 0.0 0 - - - - - - - -\n"
                      for pid, x in sorted(players.items()) if pid == 4)
-    for _ in range(12):
+    gone_at = None
+    for i in range(12):
         c3 += 1
         seqn[0] += 1
         (mod3 / "relais_A.txt").write_text(f"{c3} client 3\n", encoding="utf-8")
@@ -654,6 +725,10 @@ def main():
                       for pid, x in sorted(players.items()) if pid != 4)
         (mod3 / "net_in_A.txt").write_text(txt + frozen, encoding="utf-8")
         tick([m], c3, 2)
+        if gone_at is None and m.eval("gx_list()") == "2000,5000":
+            gone_at = i + 1
+    # the frozen pair goes after BRIDGE_STALE_S (3 s), not after 10 s
+    check(gone_at is not None and gone_at <= 4, f"frozen player: its pair removed after {gone_at} s")
     logm = log_of(mod3, "A")
     check("no new position of player 4" in logm and "BRIDGE: player 4 left" in logm
           and m.eval("gx_list()") == "2000,5000", "player silent for 10 s: removed")
@@ -685,6 +760,7 @@ def main():
     work2 = Path(tempfile.mkdtemp(prefix="sbcoop_repli_"))
     mod2 = work2 / "SBCOOP"
     shutil.copytree(src_mod, mod2)
+    (mod2 / "direct_mode.txt").write_text("", encoding="utf-8")
     c2 = 2_000_000
     fa = load_instance(mod2, c2, fallback=True)
     tick([fa], c2, 2)
@@ -697,6 +773,149 @@ def main():
     check("fallback" in log_of(mod2, "A") and "positions of copy A received" in log_of(mod2, "B"),
           "LoopAsync fallback: the bridge works")
     shutil.rmtree(work2)
+
+    # 16. Step 3: shared animatronics. Host (copy A, folder 5) sends its Chica;
+    # client (copy A, folder 6) hides its own Chica and shows the host's one.
+    work5 = Path(tempfile.mkdtemp(prefix="sbcoop_anim_host_"))
+    work6 = Path(tempfile.mkdtemp(prefix="sbcoop_anim_client_"))
+    hmod, cmod = work5 / "SBCOOP", work6 / "SBCOOP"
+    shutil.copytree(src_mod, hmod)
+    shutil.copytree(src_mod, cmod)
+    c5 = 5_000_000
+    h = load_instance(hmod, c5)
+    cl = load_instance(cmod, c5)
+    (hmod / "relais_A.txt").write_text(f"{c5} hote 1\n", encoding="utf-8")
+    h.eval("function() seeker.loc = { X = 1200, Y = 300, Z = 120 }; seeker.vel = { X = 0, Y = 0, Z = 0 } end")()
+    tick([h], c5, 2)
+    host_list = (hmod / "anims_A.txt").read_text(encoding="utf-8") if (hmod / "anims_A.txt").exists() else ""
+    check(host_list.startswith("A ") and host_list.endswith("\nE\n")
+          and "\n1 0 V 1200.0 300.0 0.0 -90.0 0.0 0.0\n" in host_list,
+          f"host writes its Chica: number, type, flags, model position and yaw ({host_list.splitlines()[1:2]})")
+    check("ANIMATRONICS: host, 1 animatronic(s) sent" in log_of(hmod, "A"), "host logs the sharing")
+
+    def host_tick(c):
+        (hmod / "relais_A.txt").write_text(f"{c} hote 1\n", encoding="utf-8")
+        tick([h], c, 1)
+
+    def relay_to_client(c):
+        (cmod / "relais_A.txt").write_text(f"{c} client 1\n", encoding="utf-8")
+        (cmod / "anims_in_A.txt").write_text((hmod / "anims_A.txt").read_text(encoding="utf-8"), encoding="utf-8")
+
+    for _ in range(2):
+        c5 += 1
+        host_tick(c5)
+        relay_to_client(c5)
+        tick([cl], c5, 2)
+    logc = log_of(cmod, "A")
+    pose = cl.eval("(function() local c = puppets('RIG_Glamrock_Chica')[1]; "
+                   "if not c then return nil end; return string.format('%.0f %.0f %.0f %.0f', c.loc.X, c.loc.Y, c.loc.Z, c.yaw) end)()")
+    check(pose == "1200 300 0 -90", f"client shows the host's Chica at the model's position and yaw ({pose})")
+    check(cl.eval("mock_brain.running") is False and cl.eval("mock_trig.coll") == 0
+          and cl.eval("seeker.bHidden") is True and cl.eval("seeker.collision") is False,
+          "client: its own Chica paused, no capture, hidden, no collision")
+    check("local ChicaStandard_C" in logc and "paused and hidden" in logc, "client logs the local Chica paused")
+    check(pose is not None and cl.eval("puppets('RIG_Glamrock_Chica')[1].SkeletalMeshComponent.anim.path").endswith("Chica_Idle_LOOP"),
+          "Chica still: idle")
+    # the game's garbage collector frees the Chica animations not playing
+    # (walk, run, stun, scan): they must be loaded again, never played freed
+    n_freed = cl.eval("gc_run('/Game/Animations/Chica/')")
+    check(n_freed == 4, f"garbage collector frees the 4 Chica animations not playing ({n_freed})")
+    # the host's Chica chases (fast move): run; then stunned: stun animation
+    for flags, vel, want in (("C", 500, "Chica_Run"), ("T", 0, "Chica_Stun_Loop")):
+        h.eval(f"function() seeker.InChaseMode = {'true' if flags == 'C' else 'false'}; "
+               f"seeker.Stunned = {'true' if flags == 'T' else 'false'}; seeker.vel = {{ X = {vel}, Y = 0, Z = 0 }} end")()
+        for _ in range(3):
+            c5 += 1
+            host_tick(c5)
+            relay_to_client(c5)
+            tick([cl], c5, 3)
+            for _ in range(8):
+                cl.eval("run_vis()")
+        anim = cl.eval("puppets('RIG_Glamrock_Chica')[1].SkeletalMeshComponent.anim.path")
+        check(anim.endswith(want), f"host's Chica {'chases' if flags == 'C' else 'is stunned'}: {want.split('_', 1)[1]} animation on the client")
+        check(cl.eval("puppets('RIG_Glamrock_Chica')[1].SkeletalMeshComponent.anim:IsValid()") is True
+              and cl.eval("freed_plays") == 0,
+              f"{want}: freed animation loaded again before playing (no crash)")
+    check("(freed by the game, loaded again)" in log_of(cmod, "A"), "client logs the animation loaded again")
+    # the host's Chica searches hiding places and rummages: same animation on
+    # the client (played once for a search, in a loop for rummaging)
+    h.eval("function() seeker.Stunned = false; seeker.InChaseMode = false; seeker.vel = { X = 0, Y = 0, Z = 0 } end")()
+    for setup, want, loop, flag in (
+            ("seeker_abp.isSearching = true; seeker_abp.HideType = 2", "Chica_Search_Locker", False, " VH2 "),
+            ("seeker_abp.HideType = 8", "Chica_Search_Cart", False, " VH8 "),
+            ("seeker_abp.isSearching = false; seeker_abp.isRummaging = true", "Chica_Rummage_LOOP", True, " VU "),
+            ("seeker_abp.isRummaging = false; seeker_abp.isSearching = true; seeker_abp.HideType = 1",
+             "Chica_Idle_ScanBoth", True, " VH1 "),
+            ("seeker_abp.isSearching = false", "Chica_Idle_LOOP", True, " V ")):
+        h.eval(f"function() {setup} end")()
+        for _ in range(3):
+            c5 += 1
+            host_tick(c5)
+            relay_to_client(c5)
+            tick([cl], c5, 3)
+            for _ in range(8):
+                cl.eval("run_vis()")
+        sent = (hmod / "anims_A.txt").read_text(encoding="utf-8")
+        comp = "puppets('RIG_Glamrock_Chica')[1].SkeletalMeshComponent"
+        anim = cl.eval(comp + ".anim.path")
+        check(flag in sent and anim.endswith(want) and cl.eval(comp + ".loop") is loop
+              and cl.eval(comp + ".anim:IsValid()") is True,
+              f"host's Chica: {setup.split(';')[-1].strip()} -> flags{flag}sent, {want} on the client, "
+              f"{'loop' if loop else 'once'} ({anim.rsplit('.', 1)[-1]})")
+    logh = log_of(hmod, "A")
+    check("host's animatronic 1: searches a hiding place (type 2)" in logh and "host's animatronic 1: rummages" in logh
+          and "host's animatronic 1: back to normal" in logh, "host logs what its Chica does")
+    check("VISUAL Chica: animation search2: OK (loaded)" in log_of(cmod, "A"),
+          "client loads a search animation only when needed")
+    # the host's Chica disappears from the list: puppet removed
+    h.eval("function() seekers_present = false end")()
+    c5 += 1
+    host_tick(c5)
+    relay_to_client(c5)
+    tick([cl], c5, 2)
+    check(cl.eval("#puppets('RIG_Glamrock_Chica')") == 0, "Chica gone on the host: puppet removed on the client")
+    # no new list for 3 s (host's game closed): no puppet, local Chica stays paused
+    h.eval("function() seekers_present = true end")()
+    c5 += 1
+    host_tick(c5)
+    relay_to_client(c5)
+    tick([cl], c5, 2)
+    for _ in range(4):
+        c5 += 1
+        (cmod / "relais_A.txt").write_text(f"{c5} client 1\n", encoding="utf-8")
+        tick([cl], c5, 2)
+    check(cl.eval("#puppets('RIG_Glamrock_Chica')") == 0 and cl.eval("mock_brain.running") is False,
+          "host's list stale for 3 s: puppet removed, local Chica still paused")
+    # the client leaves the session: its own Chica comes back
+    (cmod / "relais_A.txt").unlink()
+    c5 += 1
+    tick([cl], c5, 2)
+    check(cl.eval("mock_brain.running") is True and cl.eval("mock_trig.coll") == 1
+          and cl.eval("seeker.bHidden") is False and cl.eval("seeker.collision") is True
+          and "local animatronic(s) given back" in log_of(cmod, "A"),
+          "client leaves: its own Chica given back (brain, capture, visible, collision)")
+    check("ERROR" not in log_of(hmod, "A") + log_of(cmod, "A"), "no Lua error (animatronics)")
+    shutil.rmtree(work5)
+    shutil.rmtree(work6)
+
+    # 15. Without direct_mode.txt (normal players): two copies on one PC do not
+    # see each other until they are in the same relay session
+    work4 = Path(tempfile.mkdtemp(prefix="sbcoop_nodirect_"))
+    mod4 = work4 / "SBCOOP"
+    shutil.copytree(src_mod, mod4)
+    c4 = 4_000_000
+    na = load_instance(mod4, c4)
+    tick([na], c4, 2)
+    c4 += 2
+    nb = load_instance(mod4, c4)
+    for i in range(5):
+        c4 += 1
+        na.eval(f"function() greg.loc = {{ X = {50 * (i + 1)}, Y = 0, Z = 90 }} end")()
+        tick([na, nb], c4, 3)
+    check("positions of copy" not in log_of(mod4, "A") + log_of(mod4, "B")
+          and na.eval("n_valid()") == 0 and nb.eval("n_valid()") == 0,
+          "no relay session: two copies on one PC do not see each other")
+    shutil.rmtree(work4)
 
     print("\n--- log B (end) ---")
     print("\n".join(log_of(mod, "B").splitlines()[-24:]))

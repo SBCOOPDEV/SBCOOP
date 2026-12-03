@@ -28,7 +28,10 @@
     F12 Adds or removes the streaming viewpoint of the puppet (test T5).
 
   Two copies of the game can run at the same time. The first one started is
-  copy A, the second one copy B.
+  copy A, the second one copy B. Players see each other only in the same relay
+  session (host in A, join 127.0.0.1 in B). For development tests without the
+  relay, an empty direct_mode.txt in the mod folder lets each copy read the
+  other copy's file, until the relay runs once in the game session.
   Logs: research_log_A.txt and research_log_B.txt, in the mod folder.
 
   Warning: UE4SS only checks the type of the window in front. A key pressed
@@ -37,7 +40,7 @@
 ]]
 
 local MOD_NAME = "SBCOOP"
-local MOD_VERSION = "0.0.1"
+local MOD_VERSION = "0.0.2"
 
 ---------------------------------------------------------------------------
 -- Paths and log
@@ -65,6 +68,16 @@ end
 
 local function write_text(path, text)
     local f = io.open(path, "w")
+    if not f then return false end
+    f:write(text)
+    f:close()
+    return true
+end
+
+-- Same, but line breaks stay "\n" on Windows too (text mode writes "\r\n"):
+-- for files read by the relay as they are.
+local function write_raw(path, text)
+    local f = io.open(path, "wb")
     if not f then return false end
     f:write(text)
     f:close()
@@ -944,6 +957,18 @@ local BRIDGE_ADD_VIEWPOINT = true
 local VIEWPOINT_CLASS = "/Script/fnaf9.LevelStreamViewpoint"
 local BRIDGE_OUT = MOD_DIR .. "/bridge_" .. INSTANCE .. ".txt"
 local BRIDGE_IN = MOD_DIR .. "/bridge_" .. OTHER .. ".txt"
+-- Reading the other copy's file directly (two copies on one PC without the
+-- relay) is for development tests only: it is on when the file direct_mode.txt
+-- exists in the mod folder. Otherwise players only see each other once they
+-- are in the same relay session.
+local DIRECT_MODE = false
+do
+    local f = io.open(MOD_DIR .. "/direct_mode.txt", "r")
+    if f then
+        f:close()
+        DIRECT_MODE = true
+    end
+end
 -- Network relay (the launcher): when it runs for this copy, it writes
 -- relais_<X>.txt every second and puts the positions of the remote players in
 -- net_in_<X>.txt ("P<number> <bridge line>"). The mod then reads them instead
@@ -969,6 +994,9 @@ local bridge = {
     stuck_ref_d = nil, stuck_since = 0, stucks = 0,
     freddy = nil, last_freddy_search = -1,
     relay = false, last_relay_check = -1,
+    -- once the relay has run in this game session, the other copy's file is no
+    -- longer read: stopping the relay must remove the other players.
+    relay_seen = false,
     -- remote players: key = player number ("2", "3", "4") with the relay, or
     -- letter of the other copy without the relay. bridge.remote and
     -- bridge.receiving sum up the first of them (F11 mode).
@@ -1210,13 +1238,20 @@ local function bridge_receive(now)
     -- Source of the positions: network relay if it runs, otherwise the other copy
     if now ~= bridge.last_relay_check then
         bridge.last_relay_check = now
-        local beat = tonumber((read_first_line(RELAY_BEAT) or ""):match("^%s*(%d+)"))
+        local bt, brole = (read_first_line(RELAY_BEAT) or ""):match("^%s*(%d+)%s*(%a*)")
+        local beat = tonumber(bt)
         local on = beat ~= nil and math.abs(now - beat) <= RELAY_STALE_S
+        -- "hote", "client" or "solo", written by the relay (see the launcher)
+        bridge.role = on and brole or nil
         if on ~= bridge.relay then
             bridge.relay = on
             bridge.remotes, bridge.too_many_logged = {}, false
-            log(on and "BRIDGE: network relay found, positions come from the network (net_in_" .. INSTANCE .. ".txt)"
-                or "BRIDGE: no network relay, positions read directly from copy " .. OTHER)
+            if on then
+                bridge.relay_seen = true
+                log("BRIDGE: network relay found, positions come from the network (net_in_" .. INSTANCE .. ".txt)")
+            else
+                log("BRIDGE: no network relay any more: the other players are removed until it runs again")
+            end
         end
     end
     local present = {}
@@ -1234,7 +1269,8 @@ local function bridge_receive(now)
                 bridge.stats_bad = bridge.stats_bad + 1
             end
         end
-    else
+    elseif DIRECT_MODE and not bridge.relay_seen then
+        -- development tests, two copies on one PC without the relay
         local data = read_all(BRIDGE_IN)
         if data ~= nil then
             present[OTHER] = true
@@ -1593,6 +1629,8 @@ local function stats_line(pawn)
     bridge.stats_got, bridge.stats_bad, bridge.fps_sum, bridge.fps_n = 0, 0, 0, 0
 end
 
+local anims_tick   -- step 3, defined with the visual puppets
+
 local function bridge_tick()
     local now = os.time()
     if now ~= bridge.last_beat then
@@ -1603,6 +1641,7 @@ local function bridge_tick()
     local pawn = bridge_pawn()
     if pawn then bridge_send(pawn) end
     bridge_receive(now)
+    anims_tick(now)
 
     if bridge.mode then
         sample_fps(pawn)
@@ -1715,6 +1754,35 @@ local VIS_CFG = {
           idle = "/Game/Animations/Freddy/Freddy_Idle_Standard_Loop.Freddy_Idle_Standard_Loop",
           walk = "/Game/Animations/Freddy/Freddy_Walk.Freddy_Walk",
           run  = "/Game/Animations/Freddy/Freddy_Run.Freddy_Run" },
+    -- Animatronics of the host (step 3). Assets checked in the object dump of
+    -- 03/12 (Steam). Roxy and Monty come later: their models were not loaded
+    -- in that dump.
+    CHICA = { label = "Chica", run_fallback = nil, no_viewpoint = true,
+          mesh = "/Game/Model_Assets/Chars/Chica/RIG_Glamrock_Chica.RIG_Glamrock_Chica",
+          idle = "/Game/Animations/Chica/Chica_Idle_LOOP.Chica_Idle_LOOP",
+          walk = "/Game/Animations/Chica/Chica_Walk_LOOP.Chica_Walk_LOOP",
+          run  = "/Game/Animations/Chica/Chica_Run.Chica_Run",
+          stun = "/Game/Animations/Chica/Chica_Stun_Loop.Chica_Stun_Loop",
+          scan = "/Game/Animations/Chica/Chica_Idle_ScanBoth.Chica_Idle_ScanBoth",
+          -- Loaded only when needed (see vis_play). Garbage rummaging, and the
+          -- search of a hiding place by its type (EHideObjectType: 2 Locker,
+          -- 3 PhotoBooth, 4 FirstAidBooth, 5 Stroller, 6 ServiceCart, 7 Kiosk,
+          -- 8 BeverageCart). Enum and animation names come from the dump of
+          -- 03/12; the pairs are matched by name (BeverageCart -> Chica_Search_Cart).
+          -- 1 Table has no Chica animation: she scans instead.
+          lazy = {
+              rummage = "/Game/Animations/Chica/Chica_Rummage_LOOP.Chica_Rummage_LOOP",
+              search2 = "/Game/Animations/Chica/Chica_Search_Locker.Chica_Search_Locker",
+              search3 = "/Game/Animations/Chica/Chica_Search_Photobooth.Chica_Search_Photobooth",
+              search4 = "/Game/Animations/Chica/Chica_Search_FirstAid.Chica_Search_FirstAid",
+              search5 = "/Game/Animations/Chica/Chica_Search_Stroller.Chica_Search_Stroller",
+              search6 = "/Game/Animations/Chica/Chica_Search_ServiceCart.Chica_Search_ServiceCart",
+              search7 = "/Game/Animations/Chica/Chica_Search_Kiosk.Chica_Search_Kiosk",
+              search8 = "/Game/Animations/Chica/Chica_Search_Cart.Chica_Search_Cart",
+          },
+          -- played once (they stop on their last frame), not in a loop
+          once = { search2 = true, search3 = true, search4 = true, search5 = true,
+                   search6 = true, search7 = true, search8 = true } },
 }
 
 -- Automatic puppets, one pair (Gregory + Freddy) per remote player.
@@ -1746,14 +1814,20 @@ local function vis_spawn(kind, pos)
     local mesh, how = load_asset(cfg.mesh)
     log("  model " .. cfg.mesh:match("([^%.]+)$") .. ": " .. how)
     if not mesh then return nil end
+    -- Animations are kept by path, not as objects: one loaded by LoadAsset is
+    -- used by nothing in the game until it plays, so the game's garbage
+    -- collector can free it, and playing a freed animation crashes the game
+    -- (crash of 03/12, 19:55: Chica puppet, about 35 s after LoadAsset).
+    -- vis_play finds it again (or loads it again) right before playing it.
     local anims = {}
-    for _, st in ipairs({ "idle", "walk", "run", "cidle", "cwalk" }) do
+    for _, st in ipairs({ "idle", "walk", "run", "cidle", "cwalk", "stun", "scan" }) do
         if cfg[st] then
             local a, h2 = load_asset(cfg[st])
-            anims[st] = a
+            if a then anims[st] = cfg[st] end
             log("  animation " .. st .. " (" .. cfg[st]:match("([^%.]+)$") .. "): " .. h2)
         end
     end
+    for st, path in pairs(cfg.lazy or {}) do anims[st] = path end
     local t = { Rotation = { X = 0, Y = 0, Z = 0, W = 1 }, Translation = { X = pos.X, Y = pos.Y, Z = pos.Z },
                 Scale3D = { X = 1, Y = 1, Z = 1 } }
     local actor, err = nil, nil
@@ -1791,18 +1865,28 @@ local function vis_spawn(kind, pos)
                 x = pos.X, y = pos.Y, z = pos.Z, speed = 0, gap = 0, hidden = false,
                 want = nil, want_since = 0, run = false,
                 switches = 0, snaps = 0, vp = nil }
-    p.vp = viewpoint_add(actor)
+    if not cfg.no_viewpoint then p.vp = viewpoint_add(actor) end
     return p
 end
 
+-- The animation object is looked up by its path each time (see vis_spawn) and
+-- played in the same frame: the garbage collector cannot free it in between.
+-- Once playing, the puppet's component keeps it.
 local function vis_play(p, st)
     if p.state == st then return end
-    local a = p.anims[st] or p.anims.idle
-    if not a then return end
-    local ok, err = pcall(function() p.comp:PlayAnimation(a, true) end)
-    if p.state == nil or not ok then
-        log(string.format("  VISUAL %s: animation %s: %s", p.cfg.label, st, ok and "OK" or ("failed " .. tostring(err))))
+    local path = p.anims[st] or p.anims.idle
+    if not path then return end
+    local a, how = load_asset(path)
+    local ok, err = false, "animation " .. how
+    local loop = not (p.cfg.once and p.cfg.once[st])
+    if a then ok, err = pcall(function() p.comp:PlayAnimation(a, loop) end) end
+    if p.state == nil or not ok or how ~= "already in memory" or (p.cfg.lazy and p.cfg.lazy[st]) then
+        log(string.format("  VISUAL %s: animation %s: %s%s", p.cfg.label, st,
+            ok and "OK" or ("failed " .. tostring(err)),
+            (a and how ~= "already in memory") and
+                ((p.cfg.lazy and p.cfg.lazy[st]) and " (loaded)" or " (freed by the game, loaded again)") or ""))
     end
+    -- also on failure: no new load attempt every frame, only on the next change
     p.state = st
     p.switches = p.switches + 1
 end
@@ -1826,7 +1910,9 @@ local function vis_update(p, tgt, dt, now)
     -- Prediction: the received position moves on with the received speed
     local age = math.min(math.max(now - (tgt.T or now), 0), VIS_PREDICT_MAX)
     local vx, vy = tgt.VX or 0, tgt.VY or 0
-    local fx, fy, fz = tgt.X + vx * age, tgt.Y + vy * age, tgt.Z - h    -- feet
+    -- feet: centre of the capsule minus its half height, or the model's own
+    -- position when it is sent (animatronics: MZ, with its yaw in MYaw)
+    local fx, fy, fz = tgt.X + vx * age, tgt.Y + vy * age, tgt.MZ or (tgt.Z - h)
     local dx, dy, dz = fx - p.x, fy - p.y, fz - p.z
     local dist = math.sqrt(dx * dx + dy * dy)
     if dist > VIS_SNAP_DIST or math.abs(dz) > 500 then
@@ -1839,13 +1925,22 @@ local function vis_update(p, tgt, dt, now)
     p.gap = dist
     pcall(function()
         p.actor:K2_TeleportTo({ X = p.x, Y = p.y, Z = p.z },
-            { Pitch = 0, Yaw = (tgt.Yaw or 0) + VIS_MESH_YAW_OFFSET, Roll = 0 })
+            { Pitch = 0, Yaw = tgt.MYaw or ((tgt.Yaw or 0) + VIS_MESH_YAW_OFFSET), Roll = 0 })
     end)
     -- Animation from the data of the other player, not from our own moves
     p.speed = math.sqrt(vx * vx + vy * vy)
     p.run = tgt.Run or (p.cfg.run_fallback ~= nil and p.speed >= p.cfg.run_fallback)
     local st
-    if tgt.Kind == "C" and p.anims.cidle then
+    local search_st = tgt.Search and ("search" .. tgt.Search)
+    if tgt.Stun and p.anims.stun then
+        st = "stun"
+    elseif search_st and p.anims[search_st] then
+        st = search_st
+    elseif tgt.Rummage and p.anims.rummage then
+        st = "rummage"
+    elseif (tgt.Scan or tgt.Search) and p.anims.scan and p.speed < VIS_IDLE_SPEED then
+        st = "scan"
+    elseif tgt.Kind == "C" and p.anims.cidle then
         st = (p.speed >= VIS_IDLE_SPEED) and "cwalk" or "cidle"
     elseif p.speed < VIS_IDLE_SPEED then st = "idle"
     elseif p.run then st = "run"
@@ -1904,13 +1999,276 @@ local function vis_add(key, rm, now)
     end
 end
 
+---------------------------------------------------------------------------
+-- Step 3: shared animatronics
+--   The host's game keeps its AI. Its mod writes the animatronics it sees in
+--   anims_<X>.txt; the relay sends them to the clients (message type 11) and
+--   writes anims_in_<X>.txt there. Each client hides and pauses its own
+--   animatronics (brain stopped, no capture, no collision) and shows the
+--   host's ones as visual puppets instead. Leaving the session gives the local
+--   animatronics back. Names checked in the object dump of 03/12:
+--   AISeeker_C variables ManagedAIType (EFNAFAISpawnType: 0 Chica, 1 Roxy,
+--   2 Monty), IsShatteredType, InChaseMode, Stunned, RunningSearchAnim;
+--   Character.Mesh, SceneComponent K2_GetComponentLocation/Rotation,
+--   Actor SetActorEnableCollision.
+---------------------------------------------------------------------------
+
+local ANIM_OUT = MOD_DIR .. "/anims_" .. INSTANCE .. ".txt"
+local ANIM_IN = MOD_DIR .. "/anims_in_" .. INSTANCE .. ".txt"
+local ANIM_STALE_S = 3       -- no new list from the host for 3 s: puppets removed
+local ANIM_SCAN_EVERY_S = 1  -- client: looks for new local animatronics every second
+local ANIM_MAX = 12          -- animatronics sent at most
+local ANIM_CFG = { [0] = "CHICA" }   -- shown types (normal versions only, for now)
+local ANIM_NAMES = { [0] = "Chica", [1] = "Roxy", [2] = "Monty" }
+
+local anims = {
+    -- host
+    ids = {}, next_id = 0, seq = 0, sent_logged = false, list = {}, list_time = -1, doing = {},
+    -- client
+    remote = {}, in_seq = nil, in_seq_time = -1, ever = false, puppets = {},
+    unshown_logged = {}, neutral = {}, last_scan = -1,
+}
+
+local function anim_flags(a)
+    local f = ""
+    local function flag(prop, letter)
+        local ok, v = pcall(function() return a[prop] end)
+        if ok and v == true then f = f .. letter end
+    end
+    local okh, hidden = pcall(function() return a.bHidden end)
+    if not (okh and hidden == true) then f = f .. "V" end
+    flag("IsShatteredType", "S")
+    flag("InChaseMode", "C")
+    flag("Stunned", "T")
+    flag("RunningSearchAnim", "R")
+    -- What her animation blueprint plays (Animatronic_ABP_MASTER_C variables,
+    -- dump of 03/12): searching a hiding place ("H" + EHideObjectType number)
+    -- or rummaging in garbage ("U").
+    pcall(function()
+        local ai = a.Mesh:GetAnimInstance()
+        if not is_valid(ai) then return end
+        if ai.isSearching == true then
+            local ht = tonumber(ai.HideType)
+            if ht and ht >= 0 and ht <= 9 then f = f .. "H" .. math.floor(ht) end
+        end
+        if ai.isRummaging == true then f = f .. "U" end
+    end)
+    return f == "" and "-" or f
+end
+
+-- Host: one line per animatronic, model position and yaw (no offset to guess).
+-- FindAllOf goes through every object of the game: the list of animatronics
+-- is searched again once per second only, their positions 20 times per second.
+local function anims_host(now)
+    if now ~= anims.list_time then
+        anims.list_time = now
+        anims.list = FindAllOf("AISeeker_C") or {}
+    end
+    local lines = {}
+    for _, a in ipairs(anims.list) do
+        if #lines >= ANIM_MAX then break end
+        if is_valid(a) then
+            local key = full_name(a)
+            local id = anims.ids[key]
+            if not id then
+                anims.next_id = anims.next_id + 1
+                id = anims.next_id
+                anims.ids[key] = id
+            end
+            local fl = anim_flags(a)
+            local ok, line = pcall(function()
+                local t = tonumber(a.ManagedAIType) or -1
+                local mesh = a.Mesh
+                local l = mesh:K2_GetComponentLocation()
+                local r = mesh:K2_GetComponentRotation()
+                local v = a:GetVelocity()
+                return string.format("%d %d %s %.1f %.1f %.1f %.1f %.1f %.1f",
+                    id, t, fl, l.X, l.Y, l.Z, r.Yaw, v.X or 0, v.Y or 0)
+            end)
+            if ok and line then lines[#lines + 1] = line end
+            -- log what she does (search of a hiding place, rummaging), on change
+            local doing = (fl:match("H%d") or "") .. (fl:find("U") and "U" or "")
+            if anims.doing[id] ~= doing then
+                if anims.doing[id] ~= nil or doing ~= "" then
+                    log("ANIMATRONICS: host's animatronic " .. id .. ": " ..
+                        (doing == "" and "back to normal" or
+                         ((fl:match("H(%d)") and ("searches a hiding place (type " .. fl:match("H(%d)") .. ")") or "") ..
+                          (fl:find("U") and ((fl:match("H%d") and ", " or "") .. "rummages") or ""))))
+                end
+                anims.doing[id] = doing
+            end
+        end
+    end
+    anims.seq = anims.seq + 1
+    write_raw(ANIM_OUT, "A " .. anims.seq .. "\n" .. table.concat(lines, "\n") ..
+        (#lines > 0 and "\n" or "") .. "E\n")
+    if not anims.sent_logged and #lines > 0 then
+        anims.sent_logged = true
+        log("ANIMATRONICS: host, " .. #lines .. " animatronic(s) sent to the other players")
+    end
+end
+
+-- Client: reads the host's list. A list is complete when it ends with "E".
+local function anims_read(now)
+    local txt = read_all(ANIM_IN)
+    if not txt then return end
+    local seq = txt:match("^A (%d+)\n")
+    if not seq or not txt:match("\nE\n$") then return end
+    if seq == anims.in_seq then return end
+    anims.in_seq, anims.in_seq_time = seq, now
+    if not anims.ever then
+        anims.ever = true
+        log("ANIMATRONICS: the host shares its animatronics; local ones are paused and hidden")
+    end
+    local seen = {}
+    for line in txt:gmatch("([^\n]+)\n") do
+        local id, t, fl, x, y, z, yaw, vx, vy =
+            line:match("^(%d+) (%-?%d+) (%S+) (%S+) (%S+) (%S+) (%S+) (%S+) (%S+)$")
+        if id then
+            local r = { X = tonumber(x), Y = tonumber(y), MZ = tonumber(z), MYaw = tonumber(yaw),
+                        VX = tonumber(vx), VY = tonumber(vy), T = now_real(), Type = tonumber(t),
+                        Visible = fl:find("V") ~= nil, Shattered = fl:find("S") ~= nil,
+                        Run = fl:find("C") ~= nil, Stun = fl:find("T") ~= nil, Scan = fl:find("R") ~= nil,
+                        Search = tonumber(fl:match("H(%d)")), Rummage = fl:find("U") ~= nil }
+            if r.X and r.Y and r.MZ and r.MYaw then
+                anims.remote[id] = r
+                seen[id] = true
+            end
+        end
+    end
+    for id in pairs(anims.remote) do
+        if not seen[id] then anims.remote[id] = nil end
+    end
+end
+
+-- Client: pause and hide the local animatronics (new ones are found every second)
+local function anims_neutralize(now)
+    if now - anims.last_scan < ANIM_SCAN_EVERY_S then return end
+    anims.last_scan = now
+    for _, a in ipairs(FindAllOf("AISeeker_C") or {}) do
+        local key = is_valid(a) and full_name(a)
+        if key and not anims.neutral[key] then
+            local n = { actor = a, brain = nil, trigger = nil, trigger_prev = nil }
+            pcall(function()
+                local c = a:GetController()
+                if is_valid(c) and is_valid(c.BrainComponent) then
+                    n.brain = c.BrainComponent
+                    n.brain:StopLogic("SBCOOP: the host's animatronics are shown")
+                end
+            end)
+            pcall(function()
+                local tr = a.PlayerCaptureTrigger
+                if is_valid(tr) then
+                    n.trigger = tr
+                    n.trigger_prev = tr:GetCollisionEnabled()
+                    tr:SetCollisionEnabled(0)
+                end
+            end)
+            pcall(function() a:SetActorHiddenInGame(true) end)
+            pcall(function() a:SetActorEnableCollision(false) end)
+            anims.neutral[key] = n
+            log("ANIMATRONICS: local " .. key .. " paused and hidden (brain " ..
+                (n.brain and "stopped" or "not found") .. ", capture " .. (n.trigger and "off" or "not found") .. ")")
+        end
+    end
+end
+
+-- Gives the local animatronics back (leaving the session, or not a client any more)
+local function anims_restore(why)
+    local n_back = 0
+    for key, n in pairs(anims.neutral) do
+        if is_valid(n.actor) then
+            pcall(function() n.actor:SetActorHiddenInGame(false) end)
+            pcall(function() n.actor:SetActorEnableCollision(true) end)
+            if n.trigger and is_valid(n.trigger) then
+                pcall(function() n.trigger:SetCollisionEnabled(n.trigger_prev or 1) end)
+            end
+            if n.brain and is_valid(n.brain) then pcall(function() n.brain:RestartLogic() end) end
+            n_back = n_back + 1
+        end
+        anims.neutral[key] = nil
+    end
+    for id, p in pairs(anims.puppets) do
+        if is_valid(p.actor) then pcall(function() p.actor:K2_DestroyActor() end) end
+        anims.puppets[id] = nil
+    end
+    anims.remote, anims.in_seq, anims.ever = {}, nil, false
+    if n_back > 0 then log("ANIMATRONICS: " .. n_back .. " local animatronic(s) given back (" .. why .. ")") end
+end
+
+-- Called by the bridge loop (20 times per second)
+anims_tick = function(now)
+    if bridge.role == "hote" then
+        anims_host(now)
+    elseif bridge.role == "client" then
+        anims_read(now)
+        if anims.ever then
+            anims_neutralize(now)
+            if anims.in_seq and now - anims.in_seq_time >= ANIM_STALE_S then
+                anims.remote = {}
+            end
+        end
+    end
+    if bridge.role ~= "client" and (anims.ever or next(anims.neutral)) then
+        anims_restore(bridge.role and "not a client any more" or "left the session")
+    end
+end
+
+local function anims_clear_puppets(why)
+    for id, p in pairs(anims.puppets) do
+        if is_valid(p.actor) then pcall(function() p.actor:K2_DestroyActor() end) end
+        anims.puppets[id] = nil
+        log("ANIMATRONICS: puppet of animatronic " .. id .. " removed (" .. why .. ")")
+    end
+end
+
+-- Called every frame with the players' puppets
+local function anims_vis_tick(dt, now)
+    for id, p in pairs(anims.puppets) do
+        local r = anims.remote[id]
+        if not r or not r.Visible or not is_valid(p.actor) then
+            if is_valid(p.actor) then pcall(function() p.actor:K2_DestroyActor() end) end
+            anims.puppets[id] = nil
+            log("ANIMATRONICS: puppet of animatronic " .. id .. " removed")
+        end
+    end
+    for id, r in pairs(anims.remote) do
+        local cfg = ANIM_CFG[r.Type]
+        if r.Visible and not anims.puppets[id] and not r.Shattered and cfg then
+            local p = vis_spawn(cfg, { X = r.X, Y = r.Y, Z = r.MZ })
+            if p then
+                anims.puppets[id] = p
+                log("ANIMATRONICS: puppet of " .. (ANIM_NAMES[r.Type] or "?") .. " (host number " .. id .. ") made")
+            else
+                r.Visible = false   -- failed: try again with the next list
+            end
+        elseif r.Visible and (not cfg or r.Shattered) then
+            local k = tostring(r.Type) .. (r.Shattered and "S" or "")
+            if not anims.unshown_logged[k] then
+                anims.unshown_logged[k] = true
+                log("ANIMATRONICS: " .. (ANIM_NAMES[r.Type] or ("type " .. tostring(r.Type))) ..
+                    (r.Shattered and " (shattered)" or "") .. " of the host is not shown yet")
+            end
+        end
+    end
+    for id, p in pairs(anims.puppets) do
+        vis_update(p, anims.remote[id], dt, now)
+    end
+end
+
 local function vis_tick(dt, now)
     if not vis.on then return end
     dt = dt or 0.016
     now = now or now_real()
-    -- players gone
+    -- players gone, or silent for BRIDGE_STALE_S (game closed, loading, paused):
+    -- a frozen puppet is removed and made again when positions come back
     for key, pl in pairs(vis.players) do
-        if not bridge.remotes[key] then vis_remove(key, pl.name .. " left") end
+        local rm = bridge.remotes[key]
+        if not rm then
+            vis_remove(key, pl.name .. " left")
+        elseif not rm.receiving then
+            vis_remove(key, "no new position for " .. BRIDGE_STALE_S .. " s")
+        end
     end
     -- new players: our own pawn is needed to spawn
     for key, rm in pairs(bridge.remotes) do
@@ -1934,6 +2292,7 @@ local function vis_tick(dt, now)
             vis.cooldown[key] = now + VIS_RETRY_S
         end
     end
+    anims_vis_tick(dt, now)
     local sec = os.time()
     if sec - vis.last_stats >= 5 then
         vis.last_stats = sec
@@ -1974,6 +2333,7 @@ local function vis_toggle()
         local keys = {}
         for key in pairs(vis.players) do keys[#keys + 1] = key end
         for _, key in ipairs(keys) do vis_remove(key, "F2") end
+        anims_clear_puppets("F2")
         log("  Local Freddy after: " .. full_name(local_freddy()) .. " (must still be valid)")
     end
 end
@@ -2066,7 +2426,8 @@ log("=================================================================")
 log("Mod " .. MOD_NAME .. " v" .. MOD_VERSION .. " loaded. Copy " .. INSTANCE ..
     ". Folder: " .. MOD_DIR)
 start_bridge()
-log("Bridge started: writes " .. BRIDGE_OUT .. ", reads " .. BRIDGE_IN .. " or, when the relay runs, " .. NET_IN)
+log("Bridge started: writes " .. BRIDGE_OUT .. ", reads " .. NET_IN .. " when the relay runs" ..
+    (DIRECT_MODE and (", otherwise " .. BRIDGE_IN .. " (direct_mode.txt found)") or ""))
 log("Puppets of the other players: automatic, " .. MAX_REMOTES .. " remote players at most (F2 to hide them)")
 log("Loops: " .. (HAS_GAME_LOOP and "LoopInGameThreadWithDelay (game thread)"
     or "LoopAsync (fallback: this UE4SS version has no LoopInGameThreadWithDelay)") ..

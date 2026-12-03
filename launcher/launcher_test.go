@@ -200,7 +200,7 @@ func TestInstallModAndRollback(t *testing.T) {
 	oldMod(t, md)
 	pkg := filepath.Join(root, "sb-coop-mod-0.8.0.zip")
 	makeZip(t, pkg, map[string]string{
-		"LISEZMOI.md":                         "read me",
+		"LISEZMOI.md":                 "read me",
 		"SBCOOP/Scripts/main.lua":     luaWithVersion("0.8.0"),
 		"SBCOOP/enabled.txt":          "",
 		"SBCOOP/watchlist.txt":        "x",
@@ -652,7 +652,7 @@ func TestBridgeSignedUpdates(t *testing.T) {
 
 func TestNotesNews(t *testing.T) {
 	s := newNotesStore(t.TempDir())
-	if n := s.news("stable"); n.Source != "builtin" || !strings.Contains(n.Markdown, "0.0.1") {
+	if n := s.news("stable"); n.Source != "builtin" || !strings.Contains(n.Markdown, "0.0.2") {
 		t.Fatalf("builtin: %+v", n)
 	}
 	s.fetch = func() ([]ghRelease, error) {

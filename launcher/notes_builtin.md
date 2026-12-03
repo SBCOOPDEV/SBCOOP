@@ -1,22 +1,17 @@
-## SB COOP 0.0.1
+## SB COOP 0.0.2
 
-First public test release. You can see the other players in your game, but nothing else is shared yet.
+Launcher 0.0.2 and mod 0.0.2. Every player needs both: in **Install & updates**, update the launcher, then the mod.
 
-**What works**
-- Up to 4 players. Each remote player appears as their own Gregory and Freddy puppets, with walking, running and crouching animations.
-- Puppets appear by themselves when a player joins and are removed within 2 seconds when they leave. Press F2 to hide or show them.
-- Solo test: up to 3 ghost players replay your moves, so you can test alone.
+**New: the host's Chica is shared (first part of step 3)**
+- Every player sees the host's Chica at the same place, with her idle, walking, running and stunned animations, and when she searches a hiding place or rummages in garbage. Her AI runs only in the host's game.
+- During a session, the other players' own animatronics are paused and hidden. They come back when the player leaves the session.
+- Roxy, Monty and shattered Chica are not shared yet.
 
-**Launcher**
-- One window for everything: Play, install and update the mod and UE4SS, host or join a game, tools and a guide.
-- Finds Steam and Epic Games installs by itself.
-- Player list with names and pings.
-- Updates come from the GitHub releases, are checked with a signature, and nothing is installed until you click.
-
-**Not shared yet**
-- Animatronics, deaths, Freddy, doors and missions: each player still plays their own game. The README on GitHub lists the next steps.
+**Fixed**
+- Players see each other only once they are in the same session. Before, a second copy of the game on the same PC could show the other player without joining.
+- When a player leaves (Stop in the launcher), their Gregory and Freddy puppets now disappear for everyone.
+- When a player's game closes or stops sending positions, their puppets disappear after 3 seconds instead of staying frozen. They come back by themselves.
 
 **Known limits**
-- The 4-player puppets were tested outside the game. In-game tests start with this release: report problems on Discord.
-
-Made with AI: the code is written by Claude (Anthropic), the project is directed and tested by SBCOOPDEV.
+- The host's Chica only chases the host for now, and she cannot catch the other players yet (step 4: shared deaths).
+- If a staff bot calls Chica in another player's game, nothing happens in the host's game for now.

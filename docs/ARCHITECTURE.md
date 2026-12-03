@@ -39,13 +39,17 @@ for a second copy (used to test with two game windows on one PC).
 | `relais_<X>.txt` | launcher, every second | `<unix time> <hote\|client\|solo> <players>`; tells the mod the relay is running |
 | `instance_<X>.txt` | mod, every second | heartbeat used to choose copy A or B |
 | `research_log_<X>.txt` | mod | log of the mod |
+| `anims_<X>.txt` | mod of the host, 20 times per second | the host's animatronics (see below) |
+| `anims_in_<X>.txt` | launcher of a client | the same list, received from the host |
 
 The words `hote`, `client` and `solo` in `relais_<X>.txt` are read by the mod
 and stay as they are.
 
-When `relais_<X>.txt` is missing or older than 3 seconds, the mod falls back to
-reading the other copy's `bridge_<Y>.txt` directly (two windows on one PC, no
-relay).
+Players see each other only through the relay. When `relais_<X>.txt` is
+missing or older than 3 seconds, the other players are removed. For development
+tests with two windows on one PC and no relay, an empty `direct_mode.txt` in the
+mod folder makes each copy read the other copy's `bridge_<Y>.txt` directly,
+until the relay runs once in the game session.
 
 ### Bridge line
 
@@ -86,6 +90,7 @@ bytes, lines at most 400 printable ASCII characters.
 | 8 | PONG | both | the PING payload |
 | 9 | BYE | both | none when the sender stops; from the host, the number of a player who left |
 | 10 | ROSTER | host → clients | count, then per player: number, ping (uint16, 0xFFFF unknown), name length, name |
+| 11 | ANIMS | host → clients | the content of the host's `anims_<X>.txt`, sent when it changes |
 
 - The password is never sent: both sides prove they know it.
 - An address is ignored for 60 seconds after 5 wrong passwords. Packets are
@@ -96,9 +101,32 @@ bytes, lines at most 400 printable ASCII characters.
 - REJECT texts stay in French on the wire (`mot de passe incorrect`,
   `partie pleine`) because the old standalone relays (sbcoop-relais 0.1.0 to
   0.3.0) display them as they are. The launcher translates them.
-- PING from the host, PONG from clients and ROSTER were added by the launcher.
-  The old standalone relays ignore unknown types, so all versions can play
-  together.
+- PING from the host, PONG from clients, ROSTER and ANIMS were added by the
+  launcher. The old standalone relays ignore unknown types, so all versions can
+  play together.
+
+### Animatronics list
+
+Written by the host's mod, sent as is by the relay (one packet at most):
+
+```
+A <seq>
+<id> <type> <flags> <x> <y> <z> <yaw> <vx> <vy>
+...
+E
+```
+
+- `seq` goes up at each write; a list without its last line `E` is being
+  written and is ignored.
+- `id`: number given by the host to each animatronic, kept while it exists.
+- `type`: `EFNAFAISpawnType` (0 Chica, 1 Roxy, 2 Monty, …).
+- `flags`: letters, or `-`: `V` visible, `S` shattered, `C` chasing, `T`
+  stunned, `R` searching, `U` rummaging in garbage, `H` followed by one digit:
+  searching a hiding place of that `EHideObjectType` (for example `VH2`: a
+  locker). Readers must ignore letters they do not know.
+- `x y z yaw`: position and yaw of the animatronic's model (its
+  `SkeletalMeshComponent`), so the puppet needs no offset.
+- `vx vy`: speed, for the animations and a short prediction.
 
 ## Mod
 
@@ -111,9 +139,17 @@ bytes, lines at most 400 printable ASCII characters.
   (Gregory and Freddy models) with no AI and no collision. They follow the
   received positions with interpolation and play idle, walk, run and crouch
   animations. A puppet that cannot be spawned is tried again 5 seconds later.
-  A player missing for 2 seconds, or silent for 10 seconds, is removed.
+  A puppet that gets no new position for 3 seconds (game closed, loading,
+  paused) is removed, and made again when positions come back. A player missing
+  from the relay for 2 seconds, or silent for 10 seconds, is forgotten.
 - Each puppet carries a streaming viewpoint (`LevelStreamViewpoint`), so the
   area around a distant player stays loaded.
+- **Animatronics (step 3)**: the host's game keeps its AI and writes its
+  animatronics to `anims_<X>.txt`. A client pauses and hides its own
+  animatronics (brain stopped, capture zone and collision off) and shows the
+  host's ones as `SkeletalMeshActor` puppets, with idle, walk, run, stun,
+  hiding place search and rummage animations. Leaving the session gives the local animatronics back.
+  Only Chica (normal version) is shown for now.
 - The other keys (F1 to F12) are research and test tools; they are listed at
   the top of `main.lua`. `watchlist.txt` lists the game functions traced by F7.
 
